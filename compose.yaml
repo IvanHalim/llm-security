@@ -1,0 +1,10 @@
+services:
+  lab:
+    build: .
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - lab-history:/app/var
+    init: true
+volumes:
+  lab-history:

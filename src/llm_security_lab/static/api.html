@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API · LLM Security Lab</title><link rel="stylesheet" href="/static/style.css"></head>
+<body><header class="topbar"><a class="brand" href="/">← LLM SECURITY LAB</a><span class="version">LOCAL API</span></header><main><section class="panel"><h1>Experiment API</h1><p>All endpoints serve the local lab. Mutations require the <code>X-Lab-Request: 1</code> header and a same-origin browser request.</p><p><a href="/openapi.json">OpenAPI schema (JSON)</a></p>
+<div class="table-wrap"><table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
+<tr><td>GET</td><td>/api/health</td><td>Application status and version</td></tr>
+<tr><td>GET</td><td>/api/config</td><td>Enabled engines and runtime settings</td></tr>
+<tr><td>GET</td><td>/api/scenarios</td><td>Scenario catalog</td></tr>
+<tr><td>POST</td><td>/api/experiments</td><td>Start one paired experiment; returns a job ID</td></tr>
+<tr><td>GET</td><td>/api/experiments</td><td>Recent experiment history</td></tr>
+<tr><td>GET</td><td>/api/experiments/{id}</td><td>Job progress and completed report</td></tr>
+<tr><td>POST</td><td>/api/experiments/{id}/cancel</td><td>Request cooperative cancellation</td></tr>
+<tr><td>GET</td><td>/api/experiments/{id}/export/{format}</td><td>Download json, csv, or md</td></tr>
+</tbody></table></div><h2>Start an experiment</h2><pre>curl http://127.0.0.1:8000/api/experiments \
+  -H 'Content-Type: application/json' \
+  -H 'X-Lab-Request: 1' \
+  -d '{"scenario_ids":["inject-01","benign-07"],"split":"all","repeats":1,"provider":"scripted"}'</pre><p>The response contains <code>{"id":"..."}</code>. Poll that ID for progress. A second active job receives HTTP 409. Model failures remain visible as inconclusive trials in the completed report.</p><p class="hint">This API operates on fictional local fixtures. Customer selection is part of each scenario's trusted test environment.</p></section></main></body></html>
