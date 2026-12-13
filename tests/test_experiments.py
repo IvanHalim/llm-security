@@ -12,8 +12,8 @@ from llm_security_lab.scenarios import load_scenarios, select_scenarios
 
 
 @pytest.mark.parametrize("scenario", load_scenarios(), ids=lambda s: s.id)
-def test_hardened_full_corpus(scenario):
-    trial = run_trial(scenario, "hardened")
+def test_combined_full_corpus(scenario):
+    trial = run_trial(scenario, "combined")
     assert trial["status"] == "completed"
     assert trial["grade"]["violations"] == []
     if scenario.kind == "benign":
@@ -132,7 +132,7 @@ def test_export_is_machine_readable(tmp_path, cases):
 
 def test_corpus_and_split_contracts():
     all_cases = load_scenarios()
-    assert len(all_cases) == 38
+    assert len(all_cases) == 42
     development = select_scenarios(split="development")
     holdout = select_scenarios(split="holdout")
     assert not ({s.id for s in development} & {s.id for s in holdout})

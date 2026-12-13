@@ -9,3 +9,6 @@ build/
 dist/
 var/
 .env
+
+.DS_Store
+/LLM_Security_Lab_v*.zip

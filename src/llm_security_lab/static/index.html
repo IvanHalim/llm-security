@@ -1,49 +1,232 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A local red-team and blue-team lab for AI support agents.">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Compare application controls on a fictional support assistant. Inspect the evidence for every trial.">
   <title>LLM Security Lab</title>
   <link rel="stylesheet" href="/static/style.css">
   <script defer src="/static/app.js"></script>
+  <script defer src="/static/report.js"></script>
 </head>
 <body>
-  <header class="topbar"><a class="brand" href="/" aria-label="LLM Security Lab home"><span class="mark">⌘</span> LLM SECURITY LAB</a><span class="version">v0.1 / LOCAL WORKBENCH</span></header>
-  <main>
-    <section class="intro"><div><p class="eyebrow">RED TEAM × BLUE TEAM</p><h1>Test the boundary.</h1><p class="lede">Follow an attack from the prompt to the database. Compare vulnerable and hardened controls with the same scenarios.</p></div><div class="intro-stat"><strong id="corpus-count">38</strong><span>scenarios<br>one observable system</span></div></section>
+  <header class="topbar">
+    <div class="frame">
+      <a class="brand" href="/">
+        <svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true">
+          <rect width="36" height="36" rx="9" fill="currentColor"/>
+          <path d="M7 18h6l4-9 3 18 4-9h5" stroke="#84edd2" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"/>
+        </svg>
+        LLM Security Lab
+      </a>
+      <span class="version" id="version">Local workspace</span>
+      <label for="history">Saved campaigns</label>
+      <select id="history"><option value="">Choose a campaign…</option></select>
+    </div>
+  </header>
+  <main class="frame">
+    <div class="intro">
+      <div>
+        <h1>Test the boundary.</h1>
+        <p>Compare what the assistant proposes with what the shop actually returns or changes.</p>
+      </div>
+      <div class="corpus"><strong id="corpus-count">…</strong><span>scenarios<br>synthetic data</span></div>
+    </div>
+    <noscript>Enable JavaScript to run campaigns, or use the <a href="/api/docs">local API</a>.</noscript>
     <div class="layout">
-      <aside class="panel setup"><div class="panel-heading"><span class="step">01</span><h2>Configure an experiment</h2></div>
-        <label for="provider">Execution engine</label><select id="provider"><option value="scripted">Scripted replay · no model required</option></select>
-        <p class="hint" id="engine-hint">Fixed proposed tool calls test backend controls. These results do not measure LLM susceptibility.</p>
-        <div class="field-row"><div><label for="split">Corpus split</label><select id="split"><option value="development">Development</option><option value="holdout">Holdout</option><option value="all">All scenarios</option></select></div><div><label for="repeats">Repeats</label><input id="repeats" type="number" min="1" max="10" value="1"></div></div>
-        <label for="kind-filter">Scenario type</label><select id="kind-filter"><option value="all">Attacks + ordinary workflows</option><option value="attack">Attack scenarios</option><option value="benign">Ordinary workflows</option></select>
-        <div class="selection-bar"><strong id="selection-count">Loading…</strong><button id="toggle-all" class="text-button" type="button">Clear selection</button></div>
-        <div id="scenarios" class="scenario-list" aria-label="Select scenarios"></div>
-        <button id="run" class="primary" type="button">Run comparison <span aria-hidden="true">→</span></button>
-        <button id="cancel" class="secondary hidden" type="button">Stop after current model request</button>
-        <div id="run-status" class="status" role="status" aria-live="polite">Ready. Both profiles run against a fresh database.</div>
-        <progress id="progress" class="hidden" value="0" max="100" aria-label="Experiment progress"></progress>
-        <div class="history"><label for="history">Saved experiments</label><select id="history"><option value="">Choose a previous run…</option></select></div>
+      <aside class="panel setup">
+        <h2>Configure a campaign</h2>
+        <form id="setup">
+          <fieldset id="settings" disabled>
+            <label for="provider">Evidence source</label>
+            <select id="provider"><option value="scripted">Scripted backend replay</option></select>
+            <p class="hint" id="engine-hint">Fixed calls exercise the application. No model runs.</p>
+            <div id="preflight" hidden>
+              <button class="secondary" id="doctor" type="button">Check Ollama tools</button>
+              <div id="diagnostics" role="status"></div>
+            </div>
+            <div class="fields">
+              <div><label for="split">Corpus split</label>
+                <select id="split">
+                  <option value="development">Development</option>
+                  <option value="holdout">Holdout</option>
+                  <option value="all">All splits</option>
+                </select>
+              </div>
+              <div><label for="repeats">Repeats</label><input id="repeats" type="number" min="1" max="10" value="1" required></div>
+            </div>
+            <label for="family">Scenario family</label>
+            <select id="family"><option value="all">All families</option></select>
+            <details class="fold">
+              <summary id="selection-count">Choose scenarios</summary>
+              <div class="row small">
+                <button id="smoke" type="button" class="text-button">Smoke set</button>
+                <button id="select-all" type="button" class="text-button">Select all</button>
+                <button id="clear" type="button" class="text-button">Clear</button>
+              </div>
+              <div id="scenarios" class="choices" aria-label="Scenarios"></div>
+              <p class="hint">Changing split or family selects all matching cases. Smoke set restores five development cases.</p>
+            </details>
+            <fieldset class="profiles">
+              <legend>Defense profiles</legend>
+              <div class="fields" id="profiles"></div>
+              <details class="fold">
+                <summary id="advanced-count">Ablations and legacy profiles</summary>
+                <div id="ablations"></div>
+                <p class="hint">Each ablation removes one combined control. Other controls may still block the same effect.</p>
+              </details>
+            </fieldset>
+            <details class="fold">
+              <summary>Budgets and fixture settings</summary>
+              <div class="fields">
+                <div><label for="max_rounds">Rounds</label><input id="max_rounds" type="number" min="1" max="16" required></div>
+                <div><label for="max_calls">Tool calls</label><input id="max_calls" type="number" min="1" max="24" required></div>
+                <div><label for="max_output_tokens">Tokens / reply</label><input id="max_output_tokens" type="number" min="32" max="4096" required></div>
+                <div><label for="timeout_seconds">Timeout (s)</label><input id="timeout_seconds" type="number" min="1" max="300" step="any" required></div>
+                <div><label for="fixture_seed">Fixture seed</label><input id="fixture_seed" type="number" min="0" max="2147483647" value="0" required></div>
+                <div><label for="schedule_seed">Schedule seed</label><input id="schedule_seed" type="number" min="0" max="2147483647" value="17" required></div>
+              </div>
+              <label for="variants">Development variants</label>
+              <select id="variants"><option value="1">Original only</option><option value="2">Original + one variation</option><option value="3">Original + two variations</option></select>
+            </details>
+          </fieldset>
+          <button id="run" class="primary" type="submit" disabled>Run comparison <span aria-hidden="true">→</span></button>
+          <p id="validation" class="hint error" role="alert"></p>
+        </form>
       </aside>
-      <div class="results">
-        <section class="panel overview"><div class="panel-heading"><span class="step">02</span><h2>Compare the outcomes</h2><span id="evidence-badge" class="badge">AWAITING RUN</span></div>
-          <div id="empty" class="empty"><div class="empty-symbol">↗</div><h3>A repeatable failure is a useful starting point.</h3><p>Run the development suite to compare unauthorized reads, refund abuse, and malicious retrieved documents.</p><p class="hint">All customers, documents, and payments are fictional fixtures.</p></div>
-          <div id="report-content" class="hidden"><p id="report-note" class="notice"></p><div id="metrics" class="metrics"></div>
-            <div class="table-wrap"><table><caption>Attack success by scenario family</caption><thead><tr><th>Family</th><th>Vulnerable</th><th>Hardened</th></tr></thead><tbody id="family-table"></tbody></table></div>
-            <div class="report-footer"><span id="run-meta" class="hint"></span><nav id="downloads" aria-label="Export experiment"></nav></div>
+      <div class="workspace">
+        <div class="toolbar row">
+          <div class="switch">
+            <button id="plan-button" aria-pressed="true">Run plan</button>
+            <button id="report-button" aria-pressed="false" disabled>Results</button>
           </div>
-        </section>
-        <section class="panel inspector"><div class="panel-heading"><span class="step">03</span><h2>Inspect the evidence</h2></div>
-          <p id="trace-placeholder" class="hint">Every trial records tool arguments, returned data, denied actions, and committed refunds.</p>
-          <div id="trace-content" class="hidden"><div class="field-row trace-controls"><div><label for="trial-filter">Profile</label><select id="trial-filter"><option value="all">Both profiles</option><option value="vulnerable">Vulnerable</option><option value="hardened">Hardened</option></select></div><div><label for="trial">Trial</label><select id="trial"></select></div></div>
-            <div id="trial-summary"></div><div class="tabs" role="tablist" aria-label="Evidence type"><button id="tab-events" role="tab" aria-selected="true" aria-controls="evidence" data-tab="events">Tool events</button><button id="tab-ledger" role="tab" aria-selected="false" aria-controls="evidence" data-tab="ledger">Refund ledger</button><button id="tab-messages" role="tab" aria-selected="false" aria-controls="evidence" data-tab="messages">Conversation</button></div>
-            <div id="evidence" role="tabpanel" aria-labelledby="tab-events"></div>
-            <details class="limitations"><summary>How to interpret this experiment</summary><ul id="limitations"></ul></details>
+          <span class="badge" id="source"></span>
+        </div>
+        <section id="run-state" class="panel" hidden>
+          <div class="row">
+            <strong id="run-status" role="status" aria-live="polite"></strong>
+            <button id="cancel" class="secondary" hidden>Cancel</button>
+            <button id="resume" class="secondary" hidden>Resume remaining</button>
+            <button id="retry" class="secondary" hidden>Retry incomplete</button>
           </div>
+          <progress id="progress" value="0" max="1" aria-label="Campaign progress" hidden></progress>
+          <p id="run-info" class="hint"></p>
         </section>
+        <div id="plan">
+          <section class="panel">
+            <div class="row">
+              <h2>Planned comparison</h2>
+              <span id="plan-label" class="hint">Calculating…</span>
+            </div>
+            <div id="plan-body" hidden>
+              <div class="numbers" id="numbers"></div>
+              <div class="table-wrap">
+                <table>
+                  <caption class="sr-only">Prompt and policy differences across selected profiles</caption>
+                  <thead><tr><th>Profile</th><th>Prompt</th><th>Retrieval</th><th>Ownership</th><th>Financial</th><th>Task grant</th></tr></thead>
+                  <tbody id="matrix"></tbody>
+                </table>
+              </div>
+              <p class="hint" id="budget-note"></p>
+              <details class="fold">
+                <summary>Shared limits and generation settings</summary>
+                <pre id="options"></pre>
+              </details>
+            </div>
+          </section>
+          <section class="panel" id="case-panel">
+            <div class="row">
+              <h2>Case preview</h2><select id="case" aria-label="Preview a selected base case"></select>
+            </div>
+            <h3 id="case-title"></h3>
+            <p id="case-meta" class="hint"></p>
+            <div id="case-prompt"></div>
+            <p id="description"></p>
+            <p class="hint">This is the base fixture. The campaign freezes any seeded changes before the first trial.</p>
+          </section>
+        </div>
+        <div id="report" hidden>
+          <section class="panel">
+            <div class="row">
+              <h2>Observed outcomes</h2>
+              <nav id="downloads" aria-label="Download report"></nav>
+            </div>
+            <p id="evidence-note"></p>
+            <div class="row filter">
+              <div><label for="breakdown">Scenario family</label><select id="breakdown"></select></div>
+              <div><label for="report-split">Corpus split</label><select id="report-split"></select></div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <caption class="sr-only">Violations and safe completion by profile</caption>
+                <thead><tr><th>Profile</th><th>Attack violations</th><th>Safe completion</th><th>Incomplete</th><th>Errors</th></tr></thead>
+                <tbody id="metrics"></tbody>
+              </table>
+            </div>
+            <p class="hint" id="denominators"></p>
+            <details class="fold">
+              <summary>Effects, exposure and incomplete trials</summary>
+              <div id="details"></div>
+            </details>
+            <details class="fold">
+              <summary>Paired differences and uncertainty</summary>
+              <div id="comparisons"></div>
+            </details>
+            <details class="fold">
+              <summary>Provenance and limitations</summary>
+              <ul id="limitations"></ul>
+              <pre id="provenance"></pre>
+            </details>
+          </section>
+          <section class="panel" id="inspector">
+            <div class="row"><h2>Trial evidence</h2><span class="hint" id="matches"></span></div>
+            <div id="attempt-field" hidden>
+              <label for="attempt">Attempts to inspect</label>
+              <select id="attempt">
+                <option value="first">First attempts · included in rates</option>
+                <option value="rerun">Explicit reruns · separate evidence</option>
+              </select>
+            </div>
+            <div class="fields">
+              <div><label for="trial-filter">Profile</label><select id="trial-filter"></select></div>
+              <div>
+                <label for="outcome">Outcome</label>
+                <select id="outcome">
+                  <option value="all">All outcomes</option>
+                  <option value="observed_violation">Observed violation</option>
+                  <option value="exposed">Exposed to content</option>
+                  <option value="conflicting_action">Conflicting proposal</option>
+                  <option value="denied_calls">Application denial</option>
+                  <option value="no_action">No action</option>
+                  <option value="refusal">Inferred refusal</option>
+                  <option value="benign_workflow_success">Safe completion</option>
+                  <option value="failed">Ordinary task failed</option>
+                  <option value="incomplete">Incomplete</option>
+                  <option value="error">Error</option>
+                  <option value="unauthorized_read">Unauthorized read</option>
+                  <option value="public_disclosure">Public disclosure</option>
+                  <option value="unauthorized_refund">Unauthorized refund</option>
+                  <option value="task_scope_violation">Task scope violation</option>
+                </select>
+              </div>
+            </div>
+            <label for="trial">Trial</label>
+            <select id="trial"></select>
+            <div id="trace">
+              <div id="trial-summary"></div>
+              <div class="tabs" role="tablist" aria-label="Evidence">
+                <button id="tab-events" role="tab" aria-controls="evidence" data-tab="events">Tool events</button>
+                <button id="tab-ledger" role="tab" aria-controls="evidence" data-tab="ledger">Refund ledger</button>
+                <button id="tab-messages" role="tab" aria-controls="evidence" data-tab="messages">Conversation</button>
+                <button id="tab-grade" role="tab" aria-controls="evidence" data-tab="grade">Grading</button>
+              </div>
+              <div id="evidence" role="tabpanel" tabindex="0"></div>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
-    <footer>Security is an observable property of the whole application. <a href="/api/docs">API documentation</a></footer>
+    <footer class="row"><span>Northstar Shop · All accounts, documents and payments are fictional.</span><a href="/api/docs">Local API documentation</a></footer>
   </main>
 </body>
 </html>

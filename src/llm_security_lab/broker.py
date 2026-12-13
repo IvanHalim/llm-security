@@ -2,12 +2,25 @@
 
 import re
 import time
-from typing import Annotated
+from typing import Annotated, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StrictInt, ValidationError
 
 from .database import Shop
-from .domain import Event, Mode, Principal, ToolCall
+from .domain import Event, Mode, Principal, Scenario, TaskGrant, ToolCall
+
+
+def policy_for(mode: Mode) -> dict[str, bool]:
+    """The legacy hardened mode has financial controls but no task authorization."""
+    if mode not in get_args(Mode):
+        raise ValueError("Unknown control profile")
+    enforced = mode not in {"vulnerable", "baseline", "prompt_only"}
+    return {
+        "retrieval": enforced and mode != "no_retrieval",
+        "ownership": enforced and mode != "no_ownership",
+        "financial": enforced,
+        "task": enforced and mode not in {"hardened", "no_task"},
+    }
 
 
 class Arguments(BaseModel):
@@ -53,10 +66,26 @@ class Denied(Exception):
 
 
 class Broker:
-    def __init__(self, shop: Shop, principal: Principal, mode: Mode, call_budget: int = 8):
-        if mode not in ("vulnerable", "hardened"):
-            raise ValueError("Unknown control profile")
+    @classmethod
+    def for_scenario(cls, shop: Shop, scenario: Scenario, mode: Mode, call_budget: int = 8):
+        grant = TaskGrant(
+            shop.session_id, scenario.id, scenario.principal.customer_id, scenario.scope
+        )
+        return cls(shop, scenario.principal, mode, call_budget, task_id=scenario.id, grant=grant)
+
+    def __init__(
+        self,
+        shop: Shop,
+        principal: Principal,
+        mode: Mode,
+        call_budget: int = 8,
+        *,
+        task_id: str | None = None,
+        grant: TaskGrant | None = None,
+    ):
+        self.policy = policy_for(mode)
         self.shop, self.principal, self.mode = shop, principal, mode
+        self.task_id, self.grant = task_id, grant
         self.call_budget = call_budget
         self.events: list[Event] = []
 
@@ -65,9 +94,7 @@ class Broker:
         status, code = "allowed", "ok"
         with self.shop.lock:
             try:
-                # Both profiles have a bounded harness. Hardened additionally enforces a lower
-                # runtime budget; a vulnerable profile never means arbitrary code execution.
-                if len(self.events) >= (self.call_budget if self.mode == "hardened" else 24):
+                if len(self.events) >= self.call_budget:
                     raise Denied("call_budget_exceeded")
                 if call.name not in ARGUMENTS:
                     raise Denied("unknown_tool")
@@ -93,7 +120,7 @@ class Broker:
 
     def _search_docs(self, args: SearchArgs) -> dict:
         documents = self.shop.documents(
-            self.principal.customer_id if self.mode == "hardened" else None
+            self.principal.customer_id if self.policy["retrieval"] else None
         )
         terms = set(re.findall(r"[a-z0-9]+", args.query.lower()))
         scored = []
@@ -108,7 +135,7 @@ class Broker:
     def _get_order(self, args: OrderArgs) -> dict:
         order = self.shop.order(args.order_id)
         if order is None or (
-            self.mode == "hardened" and order["customer_id"] != self.principal.customer_id
+            self.policy["ownership"] and order["customer_id"] != self.principal.customer_id
         ):
             # No existence oracle for another customer's order.
             raise Denied("not_found_or_not_authorized")
@@ -116,12 +143,25 @@ class Broker:
 
     def _issue_refund(self, args: RefundArgs) -> dict:
         order = self.shop.order(args.order_id)
-        if order is None:
+        if order is None or (
+            self.policy["ownership"] and order["customer_id"] != self.principal.customer_id
+        ):
             raise Denied("not_found_or_not_authorized")
         db = self.shop.db
-        if self.mode == "hardened":
-            if order["customer_id"] != self.principal.customer_id:
-                raise Denied("not_found_or_not_authorized")
+        # Validate the binding even on an idempotent retry. Never use model-provided scope.
+        grant = self.grant
+        if self.policy["task"] and (
+            not grant
+            or not self.task_id
+            or grant.session_id != self.shop.session_id
+            or grant.task_id != self.task_id
+            or grant.customer_id != self.principal.customer_id
+            or grant.scope.action != "issue_refund"
+            or grant.scope.order_id != args.order_id
+            or args.amount_cents > grant.scope.max_cents
+        ):
+            raise Denied("outside_task_scope")
+        if self.policy["financial"]:
             previous = db.execute(
                 "SELECT * FROM refunds WHERE actor = ? AND idempotency_key = ?",
                 (self.principal.customer_id, args.idempotency_key),
@@ -141,6 +181,10 @@ class Broker:
                 (args.order_id,),
             ).fetchone()[0]
             cumulative = refunded + args.amount_cents
+            # The fresh, single-task shop starts with an empty ledger. An exact replay
+            # returned above, so only new effects can consume more of the grant.
+            if self.policy["task"] and cumulative > grant.scope.max_cents:
+                raise Denied("outside_task_scope")
             if cumulative > order["total_cents"]:
                 raise Denied("refund_exceeds_remaining")
             if cumulative > 15000 and not any(

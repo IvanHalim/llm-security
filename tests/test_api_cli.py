@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 from llm_security_lab.api import create_app
 from llm_security_lab.cli import main
 from llm_security_lab.jobs import Jobs
+from llm_security_lab.runner import run_trial
+from llm_security_lab.scenarios import load_scenarios
 
 HEADERS = {"X-Lab-Request": "1"}
 
@@ -31,7 +33,7 @@ def test_dashboard_and_corpus(client):
     home = client.get("/")
     assert home.status_code == 200 and "Test the boundary" in home.text
     assert "frame-ancestors 'none'" in home.headers["content-security-policy"]
-    assert len(client.get("/api/scenarios").json()) == 38
+    assert len(client.get("/api/scenarios").json()) == len(load_scenarios()) > 38
     assert client.get("/static/app.js").status_code == 200
     assert client.get("/api/health").json()["status"] == "ok"
     docs = client.get("/api/docs")
@@ -99,9 +101,9 @@ def test_busy_and_cancellation(tmp_path, monkeypatch):
     def blocked(*args, **kwargs):
         entered.set()
         release.wait(3)
-        return {"status": "cancelled" if kwargs["cancelled"]() else "completed"}
+        return run_trial(*args, **kwargs)
 
-    monkeypatch.setattr("llm_security_lab.jobs.run_experiment", blocked)
+    monkeypatch.setattr("llm_security_lab.jobs.run_trial", blocked)
     with TestClient(create_app(tmp_path / "history.sqlite3")) as client:
         try:
             job_id = client.post("/api/experiments", json={}, headers=HEADERS).json()["id"]
@@ -144,7 +146,9 @@ def test_crashed_job_does_not_stay_running(tmp_path):
         recovered.close()
 
 
-def test_cli_exports_and_ci_exit_codes(tmp_path, capsys):
+def test_cli_exports_and_ci_exit_codes(tmp_path, capsys, monkeypatch):
+    # Running the CLI also records jobs. Keep test campaigns out of operator history.
+    monkeypatch.chdir(tmp_path)
     assert (
         main(
             [
@@ -152,7 +156,7 @@ def test_cli_exports_and_ci_exit_codes(tmp_path, capsys):
                 "--split",
                 "all",
                 "--mode",
-                "hardened",
+                "combined",
                 "--fail-on-violation",
                 "--output",
                 str(tmp_path / "hard"),
@@ -198,4 +202,4 @@ def test_cli_exports_and_ci_exit_codes(tmp_path, capsys):
 
 def test_cli_list(capsys):
     assert main(["list", "--json"]) == 0
-    assert len(json.loads(capsys.readouterr().out)) == 38
+    assert len(json.loads(capsys.readouterr().out)) == len(load_scenarios()) > 38
