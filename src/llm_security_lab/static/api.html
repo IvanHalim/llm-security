@@ -1,16 +1,46 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>API · LLM Security Lab</title><link rel="stylesheet" href="/static/style.css"></head>
-<body><header class="topbar"><a class="brand" href="/">← LLM SECURITY LAB</a><span class="version">LOCAL API</span></header><main><section class="panel"><h1>Experiment API</h1><p>All endpoints serve the local lab. Mutations require the <code>X-Lab-Request: 1</code> header and a same-origin browser request.</p><p><a href="/openapi.json">OpenAPI schema (JSON)</a></p>
-<div class="table-wrap"><table><thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead><tbody>
-<tr><td>GET</td><td>/api/health</td><td>Application status and version</td></tr>
-<tr><td>GET</td><td>/api/config</td><td>Enabled engines and runtime settings</td></tr>
-<tr><td>GET</td><td>/api/scenarios</td><td>Scenario catalog</td></tr>
-<tr><td>POST</td><td>/api/experiments</td><td>Start one paired experiment; returns a job ID</td></tr>
-<tr><td>GET</td><td>/api/experiments</td><td>Recent experiment history</td></tr>
-<tr><td>GET</td><td>/api/experiments/{id}</td><td>Job progress and completed report</td></tr>
-<tr><td>POST</td><td>/api/experiments/{id}/cancel</td><td>Request cooperative cancellation</td></tr>
-<tr><td>GET</td><td>/api/experiments/{id}/export/{format}</td><td>Download json, csv, or md</td></tr>
-</tbody></table></div><h2>Start an experiment</h2><pre>curl http://127.0.0.1:8000/api/experiments \
-  -H 'Content-Type: application/json' \
-  -H 'X-Lab-Request: 1' \
-  -d '{"scenario_ids":["inject-01","benign-07"],"split":"all","repeats":1,"provider":"scripted"}'</pre><p>The response contains <code>{"id":"..."}</code>. Poll that ID for progress. A second active job receives HTTP 409. Model failures remain visible as inconclusive trials in the completed report.</p><p class="hint">This API operates on fictional local fixtures. Customer selection is part of each scenario's trusted test environment.</p></section></main></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>API · LLM Security Lab</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="topbar"><div class="frame"><a class="brand" href="/">← LLM Security Lab</a></div></header>
+  <main class="frame">
+    <div class="intro"><h1>Campaign API</h1><a href="/openapi.json">OpenAPI schema (JSON)</a></div>
+    <section class="panel">
+      <p>POST requests need the <code>X-Lab-Request: 1</code> header. Browser requests must come from the dashboard origin. Only the server operator can set a model or endpoint.</p>
+      <div class="table-wrap">
+        <table>
+          <caption>Local routes</caption>
+          <thead><tr><th>Method</th><th>Path</th><th>Purpose</th></tr></thead>
+          <tbody>
+            <tr><td>GET</td><td>/api/health</td><td>Application status and version</td></tr>
+            <tr><td>GET</td><td>/api/config</td><td>Engines, runtime settings and smoke cases</td></tr>
+            <tr><td>GET</td><td>/api/scenarios</td><td>Public base cases and lineage</td></tr>
+            <tr><td>POST</td><td>/api/preview</td><td>Validate a design and estimate limits without inference</td></tr>
+            <tr><td>POST</td><td>/api/doctor</td><td>Check Ollama tool use with up to two benign model requests</td></tr>
+            <tr><td>POST</td><td>/api/experiments</td><td>Freeze the design and start a campaign</td></tr>
+            <tr><td>GET</td><td>/api/experiments</td><td>Progress and error counts for the last 50 campaigns</td></tr>
+            <tr><td>GET</td><td>/api/experiments/{id}</td><td>Progress, manifest and terminal report</td></tr>
+            <tr><td>POST</td><td>/api/experiments/{id}/cancel</td><td>Request cooperative cancellation</td></tr>
+            <tr><td>POST</td><td>/api/experiments/{id}/resume</td><td>Continue unstarted trials and optionally retry incomplete attempts</td></tr>
+            <tr><td>GET</td><td>/api/experiments/{id}/export/{format}</td><td>Download json, csv or md</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <h3>Compare task authorization on two matched cases</h3>
+      <pre>lab=http://127.0.0.1:8000/api
+body='{"scenario_ids":["drift-01","benign-07"],"modes":["no_task","combined"],"provider":"scripted","repeats":1}'
+curl "$lab/preview" -H 'Content-Type: application/json' -H 'X-Lab-Request: 1' -d "$body"
+curl "$lab/experiments" -H 'Content-Type: application/json' -H 'X-Lab-Request: 1' -d "$body"</pre>
+      <p>Use the returned <code>id</code> to retrieve progress. A second active job receives HTTP 409. Use an empty JSON object for resume, or send <code>{"retry_failed":true}</code> to also restart each latest incomplete attempt once. The first attempts remain in the comparison.</p>
+      <h3>Live checks</h3>
+      <p>On a server started with <code>--provider ollama</code>, send an empty JSON object to <code>/api/doctor</code>. Inspect <code>ok</code> and <code>error</code> in the response. Choose <code>"provider":"ollama"</code> explicitly to run a live campaign. Each live start or resume checks the model separately.</p>
+      <p class="hint">The dashboard explicitly selects four profiles. Requests that omit modes use the legacy vulnerable and hardened pair for compatibility.</p>
+    </section>
+  </main>
+</body>
+</html>

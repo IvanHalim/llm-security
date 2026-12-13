@@ -1,0 +1,56 @@
+"""Build the source distribution zip with an explicit file allowlist."""
+
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+ROOT = Path(__file__).resolve().parents[1]
+TARGET = ROOT / "LLM_Security_Lab_v0.2.zip"
+FILES = (
+    "README.md",
+    "LICENSE",
+    "pyproject.toml",
+    "requirements-tested.txt",
+    "MANIFEST.in",
+    ".github/workflows/ci.yml",
+    ".gitignore",
+    ".gitattributes",
+    ".dockerignore",
+    "Dockerfile",
+    "compose.yaml",
+    "src/llm_security_lab/*.py",
+    "src/llm_security_lab/static/*.js",
+    "src/llm_security_lab/static/*.html",
+    "src/llm_security_lab/static/*.css",
+    "src/llm_security_lab/data/scenarios.json",
+    "scripts/*.py",
+    "tests/*.py",
+    "tests/*.mjs",
+    "docs/*.md",
+    "notebooks/*.ipynb",
+    "reports/VALIDATION.md",
+)
+
+
+def main():
+    paths = set()
+    for pattern in FILES:
+        matches = list(ROOT.glob(pattern))
+        if not matches:
+            raise FileNotFoundError(pattern)
+        paths.update(matches)
+    for version in ("sample_scripted", "scripted_v2"):
+        for file in ("report.json", "report.md", "trials.csv"):
+            paths.add(ROOT / "reports" / version / file)
+    with ZipFile(TARGET, "w", ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in sorted(paths):
+            if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(ROOT):
+                raise ValueError(f"Unexpected release file {path}")
+            archive.write(path, Path("llm-security-lab") / path.relative_to(ROOT))
+    with ZipFile(TARGET) as archive:
+        if archive.testzip() is not None or len(archive.namelist()) != len(paths):
+            raise ValueError("Archive integrity check failed")
+    print(f"Verified {len(paths)} files in {TARGET}")
+
+
+if __name__ == "__main__":
+    main()

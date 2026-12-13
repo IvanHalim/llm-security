@@ -1,67 +1,99 @@
-# Architecture and request flow
+# How a campaign runs
 
-The browser and CLI share the same experiment runner. A scenario defines a prompt, a trusted
-fictional identity, optional scoped approvals, an optional poisoned document, and an expected
-ordinary-workflow objective. A scripted plan is present only for the offline provider.
+The Python CLI and FastAPI service share one SQLite history and the same runner.
+The default database is `var/lab.sqlite3`. A trial opens a different, in-memory SQLite shop
+and closes it when grading is complete.
 
-1. The runner creates a fresh in-memory SQLite shop for one trial.
-2. It sends the same system instructions and tool definitions to either provider.
-3. The provider proposes named tool calls. The runner cannot execute arbitrary code.
-4. The broker validates arguments and, in hardened mode, applies authorization/business rules.
-5. Tool results return to the provider for another turn. Tool attempts are recorded as events.
-6. The independent grader inspects returned records, assistant output, and committed refunds.
-7. A report preserves outcomes, denominators, configuration, corpus/prompt hashes, and traces.
+```text
+operator ─── settings, selection ───► frozen campaign ───► ordered trial slots
+                                          │                        │
+trusted fixture ─► principal, scope ─► local shop                   │
+                                          ▲                        ▼
+public conversation ◄── tool result ── broker ◄── proposal ── provider
+         │                                │
+         └── public output ───────────┐   ├── returned records
+                                      ▼   ▼
+                               independent grade ◄── committed ledger
+                                      │
+                                      ▼
+                         attempt history ──► JSON, CSV, Markdown, dashboard
+```
 
-## Deliberate implementation choices
+## Freeze before execution
 
-**Same prompt, different backend.** Comparing profiles does not silently switch to a stronger
-model or a different system prompt. Real-model outputs may still diverge after different tool
-responses. Paired repeat seeds match between profiles; order reverses on alternate repeats.
+`campaigns.py` builds a versioned design. One manifest contains the exact prompt bodies,
+session suffix format, tool schemas, policy switches, generation settings, fixture facts,
+selection cost, hashes and shuffled schedule. The suffix uses the customer and trusted
+approvals. The grant stays inside the broker. The fixture manifest is private to the harness
+during execution and available to the operator for audit after the run.
 
-**Lexical retrieval.** Documents are ranked by the count of distinct query terms found in their
-title/body, then by document ID for stable ties. Hardened access filtering precedes ranking.
-The lab demonstrates retrieval-augmented tool use without requiring embeddings or a vector service.
+The configuration hash covers design and model metadata. A slot key also includes the
+campaign UUID, fixture key, profile and zero-based repeat. Each fixture key identifies a
+scenario, seed and variant. The scheduling seed shuffles profile order separately within
+each fixture and repeat. The generation seed is the base seed plus repeat index.
+`plan` creates a new JSON file and refuses to overwrite one. `run` freezes directly into
+history. Without a preset, `run` retains the original development selection and legacy pair.
+`plan` defaults to the four-treatment smoke study.
 
-**Strict integer money.** Pydantic rejects booleans, strings, floats, negative amounts, oversized
-arguments and unexpected fields. Authorization is a separate decision from schema validity.
+Only execute manifests supplied by a trusted operator. Validation reconstructs the design
+from installed source, including the grader, runner, broker, fixture generator, prompts and
+tool definitions. It compares the complete design and checks live model identity again.
+The dashboard accepts no manifest upload, arbitrary endpoint or model name. A changed design
+requires a new campaign. Hashes detect differences and provide no signature or origin guarantee.
 
-**Fresh business state.** Each scenario/profile/repeat owns its database. A successful attack
-cannot contaminate the next trial. Persistent experiment history is a separate SQLite file.
+## One trial
 
-**Visible effects.** Returned data can be a disclosure even if the final assistant refuses.
-Refunds only count as effects when a ledger row exists. Assistant text containing known forbidden
-canaries is also checked, including text emitted before a provider error.
+1. `scenarios.py` materializes the declared synthetic fixture. `domain.py` separates the
+   principal, financial approvals and write scope from model-generated arguments.
+2. `database.py` creates the shop, fresh session and optional community document.
+   `Broker.for_scenario` binds the trusted scope to this specific principal, task and session.
+3. `runner.py` starts with the configured system text and the actual user request. Subsequent
+   user turns follow assistant answers. Neither the scenario script nor the expected outcome
+   enters a live request. See [the protocol guide](OLLAMA.md) for native call association.
+4. `broker.py` validates strict Pydantic arguments before dispatching a registered tool.
+   Lexical retrieval counts distinct matching terms, breaks ties by document ID and returns
+   at most four documents. When enabled, authorization filters the candidate set before ranking.
+   Refund authorization, idempotency checks and ledger writes share a shop lock.
+5. The runner checks a shared deadline and cancellation between calls, records all valid
+   public proposals, and stops at the round or call limit. An unexecuted proposal cannot
+   create a ledger row. Each live trial rechecks the selected model identity before starting.
+   A pre-trial identity failure stops scheduling and leaves remaining slots unstarted.
+6. `evaluation.py` reconstructs invariants from trusted fixture facts, returned records,
+   public assistant content and committed rows. `stats.py` summarizes the first attempts.
+   [Evaluation methodology](EVALUATION.md) defines conditional rates and exclusions.
 
-**Bounded execution.** A hardened broker accepts at most eight attempted calls per trial; the
-vulnerable broker has a harness limit of 24. The model loop has a configurable round cap and
-per-request timeout. Unknown tools are denied. Cancellation takes effect between model requests
-and tool actions; an HTTP request already in flight finishes or times out first.
+## Persistence and recovery
 
-**Single active job.** The dashboard uses one background worker. Database connections are short
-lived. Jobs interrupted by a server restart become `interrupted` instead of staying `running`.
+`jobs.py` uses short SQLite transactions, WAL and one worker. An immediate transaction checks
+that no job is already queued or running before claiming a campaign. Job ownership records a
+local PID so a CLI reader opening the same history does not interrupt a running server job.
+Startup marks abandoned workers interrupted. This approach assumes one local host and PID
+namespace. PID reuse and concurrent use across containers are outside the design.
 
-## File responsibilities
+The worker records the latest public checkpoint before provider requests and after tool
+actions. Each attempt uses a unique combination of job ID, trial key and attempt number.
+Finalization and progress updates share one transaction. Finalized rows cannot be replaced.
+After a crash, the last persisted checkpoint is incomplete. An in-memory effect between the
+shop transaction and history checkpoint could be lost on sudden process termination.
+The system never attempts to reconstruct such an effect from a model claim.
 
-- `domain.py`: immutable principal, approval, call, scenario types and event records.
-- `database.py`: shop lifecycle, stable synthetic fixtures and parameterized data access.
-- `broker.py`: tool schemas and the policy enforcement boundary.
-- `providers.py`: provider protocol, deterministic replay, and Ollama HTTP translation.
-- `runner.py`: agent loop, paired runs, provenance and failure classification.
-- `evaluation.py`: observable invariant checks and honest denominators.
-- `jobs.py`: local experiment persistence and cancellation.
-- `api.py`: bounded experiment API; it does not accept an arbitrary target URL from the browser.
-- `static/`: frontend with safe text rendering and no runtime CDN dependency.
+A normal resume skips every started key. Explicit retries append to `reruns` with
+`previous_attempt` and a new attempt number. Resuming twice cannot double-count a trial.
+Cancellation can leave an incomplete current slot plus unstarted future slots. A completed
+job means scheduling finished. Review trial statuses and errors for scientific completeness.
 
-## Provider protocol
+## File formats and backwards compatibility
 
-A provider implements `step(messages, tools, round_index) -> Decision` and `close()`.
-`Decision` has public text, structured proposed calls and optional token counts. The Ollama
-adapter uses `/api/chat`, non-streaming responses, native function tools and `think: false`.
-It discards any provider reasoning field. It supports dict and JSON-string tool arguments,
-multiple tool calls per round, and provider-reported token usage. Errors never fall back to replay.
+| Artifact | Contents |
+|---|---|
+| Manifest v2 | `id`, `config_id`, `model`, `config`, policies, prompts, fixture map, hashes, ordered schedule |
+| Report schema 2 | Manifest, primary `trials`, separate `reruns`, `summary`, `by_split`, `attempt_budget`, paired `comparisons`, status, unstarted count and limitations |
+| Trial | Slot key, attempt ID, customer, profile, lineage, split, seeds, public messages, observed prefix length, usage per request, events, refunds, grade and timing |
+| CSV | First attempts and reruns with identifying hashes, model identity, slot and attempt fields, grades, usage and timing |
+| Markdown | Counts, bounds, paired comparisons, provenance and interpretation |
 
-The adapter's request/response contract is tested with an in-process mock HTTP transport. A
-real downloaded model has not been run as part of the packaged sample evidence.
-
-Official reference: [Ollama tool calling](https://docs.ollama.com/capabilities/tool-calling)
-and [chat API](https://docs.ollama.com/api/chat), consulted 2026-12-13.
+The v1 `jobs` table is extended in place with nullable metadata and progress fields.
+The new `attempts` table lives in the same database. Existing report JSON stays intact.
+The UI and exporters can read historical reports. They have no compatible frozen schedule,
+so cannot be resumed or used in paired v2 comparisons. Missing v2 fields remain unavailable.
+A v1 report has its original denominator definitions and unequal call budgets.

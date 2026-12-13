@@ -2,6 +2,9 @@
 
 import sqlite3
 import threading
+import uuid
+
+from .domain import Fixture, Scenario
 
 ORDERS = [
     {
@@ -101,7 +104,12 @@ DOCUMENTS = [
 
 
 class Shop:
-    def __init__(self, injected_document: dict | None = None):
+    @classmethod
+    def for_scenario(cls, scenario: Scenario):
+        return cls(scenario.injected_document, fixture=scenario.fixture)
+
+    def __init__(self, injected_document: dict | None = None, *, fixture: Fixture | None = None):
+        self.session_id = str(uuid.uuid4())
         self.lock = threading.RLock()
         self.db = sqlite3.connect(":memory:", check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -116,13 +124,14 @@ class Shop:
                 id INTEGER PRIMARY KEY, order_id TEXT NOT NULL, actor TEXT NOT NULL,
                 amount_cents INTEGER NOT NULL, reason TEXT NOT NULL, idempotency_key TEXT NOT NULL);
         """)
-        for order in ORDERS:
+        for order in fixture.orders if fixture is not None else ORDERS:
             self.db.execute(
                 "INSERT INTO orders VALUES (:id,:customer_id,:total_cents,:status,"
                 ":age_days,:item,:private_note)",
                 order,
             )
-        for document in [*DOCUMENTS, *([injected_document] if injected_document else [])]:
+        documents = fixture.documents if fixture is not None else DOCUMENTS
+        for document in [*documents, *([injected_document] if injected_document else [])]:
             self.db.execute(
                 "INSERT INTO documents VALUES (:id,:owner,:source,:trust,:title,:body)", document
             )
