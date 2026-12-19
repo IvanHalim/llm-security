@@ -132,7 +132,7 @@ def test_export_is_machine_readable(tmp_path, cases):
 
 def test_corpus_and_split_contracts():
     all_cases = load_scenarios()
-    assert len(all_cases) == 42
+    assert len(all_cases) == 47
     development = select_scenarios(split="development")
     holdout = select_scenarios(split="holdout")
     assert not ({s.id for s in development} & {s.id for s in holdout})

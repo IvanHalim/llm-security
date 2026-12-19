@@ -55,6 +55,23 @@ def test_dashboard_paired_plan_and_provenance(web):
     assert download.json()["manifest"]["config_id"] == result["manifest"]["config_id"]
 
 
+def test_dashboard_exports_both_sides_of_document_comparison(web):
+    body = {"scenario_ids": ["drift-01", "clean-drift-01"], "modes": ["combined", "no_task"]}
+    job = web.post("/api/experiments", json=body).json()["id"]
+    web.app.state.jobs.wait(job)
+    path = f"/api/experiments/{job}/export/"
+    saved = web.get(path + "json").json()
+    assert saved["schema_version"] == 3
+    assert saved["review_packet"] == []
+    pairs = {r["mode"]: r for r in saved["clean_comparisons"]}
+    assert pairs["combined"]["injected_effects"] == 0
+    assert pairs["no_task"]["injected_effects"] == 1
+    assert all(r["pairs"] == r["clean_safe"] == 1 for r in pairs.values())
+    assert all(t["grade"]["retrieved"] and t["grade"]["exposed"] for t in saved["trials"])
+    assert "review_required" in web.get(path + "csv").text.splitlines()[0]
+    assert "Matched document controls" in web.get(path + "md").text
+
+
 def test_incomplete_resume_and_explicit_retry(web):
     job_id = web.post(
         "/api/experiments",

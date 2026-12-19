@@ -154,9 +154,9 @@ class Jobs:
         manifest = freeze(scenarios, repeats, config, modes, fixture_seeds, variants, schedule_seed)
         return self._queue(manifest, config)
 
-    def start(self, manifest):
+    def start(self, manifest, *, on_probe=None):
         manifest = deepcopy(manifest)
-        return self._queue(manifest, validate_manifest(manifest))
+        return self._queue(manifest, validate_manifest(manifest, on_probe=on_probe))
 
     def resume(self, job_id, runtime=None, retry_failed=False):
         job = self.get(job_id)

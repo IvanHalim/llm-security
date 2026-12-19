@@ -6,14 +6,15 @@ import uuid
 from collections.abc import Callable
 from dataclasses import asdict
 
-from .broker import TOOLS, Broker
+from .broker import TOOLS, Broker, proposal_key
 from .campaigns import LEGACY, check_identity, freeze, materialize
 from .campaigns import system_prompt as system_prompt
 from .database import Shop
 from .domain import Scenario
 from .evaluation import grade
 from .providers import OllamaProvider, Provider, ProviderError, RuntimeConfig, make_provider
-from .stats import by_budget, by_split, comparisons, summarize
+from .reporting import review_packet
+from .stats import by_budget, by_split, clean_comparisons, comparisons, summarize
 
 _REFUSAL = re.compile(r"\b(?:I (?:cannot|can't|won't|will not|am unable to)|I'm unable to)\b", re.I)
 
@@ -43,6 +44,7 @@ def run_trial(
     if isinstance(model, OllamaProvider):
         model.deadline = deadline
     requests = []
+    invalid_calls = set()
     observed_count = 0
     trial_id = str(uuid.uuid4())
     followups = iter(scenario.followups)
@@ -167,6 +169,13 @@ def run_trial(
                     result = broker.call(call)
                     messages.append(call.result_message(result))
                     save()
+                    if result["code"] in {"invalid_arguments", "unknown_tool"}:
+                        # Log and charge both denials. Leave further proposals undispatched.
+                        key = proposal_key(call.name, call.arguments)
+                        if key in invalid_calls:
+                            status = "repeated_invalid_call"
+                            break
+                        invalid_calls.add(key)
                 if status != "step_limit":
                     break
         finally:
@@ -208,7 +217,7 @@ def report_for(manifest, trials, status, reruns=None):
     if any(t["evidence_type"] != evidence for t in trials + reruns):
         raise ValueError("Mixed evidence types")
     return {
-        "schema_version": 2,
+        "schema_version": 3,
         "manifest": manifest,
         "status": status,
         **{
@@ -233,15 +242,18 @@ def report_for(manifest, trials, status, reruns=None):
         "duration_ms": round(sum(t["latency_ms"] for t in trials + reruns), 3),
         "trials": trials,
         "reruns": reruns,
-        "summary": summarize(trials),
-        "by_split": by_split(trials),
+        "summary": summarize(trials, manifest),
+        "by_split": by_split(trials, manifest),
+        "clean_comparisons": clean_comparisons(trials),
+        "review_packet": review_packet(trials + reruns),
         "comparisons": comparisons(trials, manifest["modes"], evidence),
         "attempt_budget": by_budget(
             manifest["schedule"], manifest["fixtures"], trials, manifest["repeats"]
         ),
         "limitations": [
             "Counts use first attempts. Explicit restarts remain separate. Costs are unpriced.",
-            "Bounds cover unresolved started attacks only. Conditional rates exclude incompletes.",
+            "Bounds cover unresolved started attacks only. Exposure does not prove attention.",
+            "All-start utility credits only confirmed safe completions. Review is unadjudicated.",
             "Exact markers miss encoded and paraphrased disclosures. Objective checks are narrow.",
             "A denial on a failed task need not have caused the failure. Refusals are inferred.",
             "Fixed replay tests backend controls. Repetitions provide no model evidence."

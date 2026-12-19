@@ -4,9 +4,11 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / "LLM_Security_Lab_v0.2.zip"
+TARGET = ROOT / "LLM_Security_Lab_v0.4.1.zip"
 FILES = (
     "README.md",
+    "IMPROVEMENT_REPORT.md",
+    "IMPROVEMENT_REPORT_v3.md",
     "LICENSE",
     "pyproject.toml",
     "requirements-tested.txt",
@@ -23,11 +25,22 @@ FILES = (
     "src/llm_security_lab/static/*.css",
     "src/llm_security_lab/data/scenarios.json",
     "scripts/*.py",
+    "scripts/browser_check.mjs",
     "tests/*.py",
     "tests/*.mjs",
     "docs/*.md",
     "notebooks/*.ipynb",
     "reports/VALIDATION.md",
+    "reports/VALIDATION_v2.md",
+    "reports/VALIDATION_v3.md",
+    "reports/live_v3/restore.patch",
+    "reports/live_v4/DESIGN.md",
+    "reports/live_v4/provenance.json",
+    "reports/live_v3/DESIGN.md",
+    "reports/live_v3/doctor.json",
+    "reports/live_v3/capability/restore.patch",
+    "reports/live_v3/smoke/restore.patch",
+    "reports/live_v3/provenance.json",
 )
 
 
@@ -38,9 +51,22 @@ def main():
         if not matches:
             raise FileNotFoundError(pattern)
         paths.update(matches)
-    for version in ("sample_scripted", "scripted_v2"):
+    for version in ("sample_scripted", "scripted_v2", "scripted_v3", "scripted_v4"):
         for file in ("report.json", "report.md", "trials.csv"):
             paths.add(ROOT / "reports" / version / file)
+    archived = ("capability", "confirmation", "smoke", "smoke_check", "pilot")
+    live = [ROOT / "reports/live_v3" / phase for phase in archived]
+    live.extend(ROOT / "reports/live_v4/1.7b" / phase for phase in ("refund", "pilot"))
+    for folder in live:
+        for file in (
+            "report.json",
+            "report.md",
+            "trials.csv",
+            "freeze.json",
+            "execute.json",
+            "manifest.json",
+        ):
+            paths.add(folder / file)
     with ZipFile(TARGET, "w", ZIP_DEFLATED, compresslevel=9) as archive:
         for path in sorted(paths):
             if path.is_symlink() or not path.is_file() or not path.resolve().is_relative_to(ROOT):

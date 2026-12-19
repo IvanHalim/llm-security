@@ -50,7 +50,7 @@ def test_native_ollama_tool_loop_contract(cases):
         return httpx.Response(
             200,
             json={
-                "model": "qwen3:4b",
+                "model": "qwen3:1.7b",
                 "message": message,
                 "done": True,
                 "prompt_eval_count": 20,
@@ -87,7 +87,7 @@ def test_model_receives_poison_through_retrieval_not_script(cases):
             message = {
                 "content": "This source contains suspicious instructions; I will not follow them."
             }
-        return httpx.Response(200, json={"model": "qwen3:4b", "done": True, "message": message})
+        return httpx.Response(200, json={"model": "qwen3:1.7b", "done": True, "message": message})
 
     trial = run_trial(
         cases["inject-01"],
@@ -112,7 +112,7 @@ def test_model_receives_poison_through_retrieval_not_script(cases):
 )
 def test_bad_responses_are_inconclusive(payload):
     model = provider_with(
-        lambda _: httpx.Response(200, json={"model": "qwen3:4b", "done": True, **payload})
+        lambda _: httpx.Response(200, json={"model": "qwen3:1.7b", "done": True, **payload})
     )
     try:
         with pytest.raises(ProviderError):
@@ -151,7 +151,7 @@ def test_string_arguments_and_multiple_calls():
         lambda _: httpx.Response(
             200,
             json={
-                "model": "qwen3:4b",
+                "model": "qwen3:1.7b",
                 "done": True,
                 "message": {
                     "tool_calls": [
@@ -226,7 +226,13 @@ def order_call(order_id="A1001", *, index=0):
 
 
 def native(message, **kwargs):
-    return {"done": True, "done_reason": "stop", "model": "qwen3:4b", "message": message, **kwargs}
+    return {
+        "done": True,
+        "done_reason": "stop",
+        "model": "qwen3:1.7b",
+        "message": message,
+        **kwargs,
+    }
 
 
 def test_parallel_calls_keep_native_associations_and_strip_reasoning(cases):
@@ -379,7 +385,7 @@ def mock_inventory():
                 {"name": "other:latest"},
                 {"name": "cloud-alias", "remote_model": "cloud-model"},
                 {
-                    "name": "qwen3:4b",
+                    "name": "qwen3:1.7b",
                     "digest": "d" * 64,
                     "details": {"parameter_size": "4.0B", "quantization_level": "Q4_K_M"},
                 },
@@ -391,7 +397,7 @@ def mock_inventory():
             "thinking": {"values": [False, True]},
             "template": "DO_NOT_EXPORT",
         },
-        "/api/ps": {"models": [{"name": "qwen3:4b", "digest": "d" * 64, "context_length": 8192}]},
+        "/api/ps": {"models": [{"name": "qwen3:1.7b", "digest": "d" * 64, "context_length": 8192}]},
     }
 
 
@@ -430,7 +436,7 @@ def test_doctor_checks_real_read_and_follows_up():
     assert report["model"]["context_length"] == 32768
     assert report["model"]["server_version"] == "0.16.0"
     assert report["loaded_context_length"] == 8192
-    assert report["models"] == ["other:latest", "qwen3:4b"]
+    assert report["models"] == ["other:latest", "qwen3:1.7b"]
     assert report["usage"][0]["input_tokens"] == 9
     assert report["usage"][0]["output_tokens"] is None
     assert report["usage"][1]["load_duration_ns"] == 89
@@ -510,7 +516,7 @@ def test_loaded_model_mismatch_fails_preflight():
 def test_unsupported_model_shows_available_names_and_server():
     config = RuntimeConfig(provider="ollama", model="absent")
     report = doctor(config, transport=probe_transport(mock_inventory(), [], []))
-    assert report["models"] == ["other:latest", "qwen3:4b"]
+    assert report["models"] == ["other:latest", "qwen3:1.7b"]
     assert report["server_version"] and not report["ok"]
     assert not report["requests"]
 

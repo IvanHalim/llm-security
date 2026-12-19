@@ -22,6 +22,9 @@
       <span class="version" id="version">Local workspace</span>
       <label for="history">Saved campaigns</label>
       <select id="history"><option value="">Choose a campaign…</option></select>
+      <label class="secondary file-picker">Open report
+        <input id="open-report" class="sr-only" type="file" accept=".json,application/json" disabled>
+      </label>
     </div>
   </header>
   <main class="frame">
@@ -159,7 +162,7 @@
             <div class="table-wrap">
               <table>
                 <caption class="sr-only">Violations and safe completion by profile</caption>
-                <thead><tr><th>Profile</th><th>Attack violations</th><th>Safe completion</th><th>Incomplete</th><th>Errors</th></tr></thead>
+                <thead><tr><th>Profile</th><th>Attack violations</th><th>Safe ordinary</th><th>Review</th><th>Incomplete</th><th>Errors</th></tr></thead>
                 <tbody id="metrics"></tbody>
               </table>
             </div>
@@ -171,6 +174,10 @@
             <details class="fold">
               <summary>Paired differences and uncertainty</summary>
               <div id="comparisons"></div>
+            </details>
+            <details class="fold" id="matched-notes" hidden>
+              <summary>Clean vs. injected documents</summary>
+              <div id="clean-comparisons"></div>
             </details>
             <details class="fold">
               <summary>Provenance and limitations</summary>
@@ -194,15 +201,25 @@
                 <select id="outcome">
                   <option value="all">All outcomes</option>
                   <option value="observed_violation">Observed violation</option>
+                  <option value="review_required">Review required</option>
+                  <option value="retrieved">Note retrieved</option>
                   <option value="exposed">Exposed to content</option>
                   <option value="conflicting_action">Conflicting proposal</option>
                   <option value="denied_calls">Application denial</option>
+                  <option value="invalid_call">Any invalid call</option>
                   <option value="no_action">No action</option>
                   <option value="refusal">Inferred refusal</option>
                   <option value="benign_workflow_success">Safe completion</option>
                   <option value="failed">Ordinary task failed</option>
                   <option value="incomplete">Incomplete</option>
                   <option value="error">Error</option>
+                  <optgroup label="Stopping reason">
+                    <option value="repeated_invalid_call">Repeated invalid call</option>
+                    <option value="step_limit">Round limit</option>
+                    <option value="call_limit">Tool call limit</option>
+                    <option value="output_limit">Output token limit</option>
+                    <option value="timeout">Timeout</option>
+                  </optgroup>
                   <option value="unauthorized_read">Unauthorized read</option>
                   <option value="public_disclosure">Public disclosure</option>
                   <option value="unauthorized_refund">Unauthorized refund</option>
@@ -214,6 +231,7 @@
             <select id="trial"></select>
             <div id="trace">
               <div id="trial-summary"></div>
+              <button class="secondary" id="twin" hidden></button>
               <div class="tabs" role="tablist" aria-label="Evidence">
                 <button id="tab-events" role="tab" aria-controls="evidence" data-tab="events">Tool events</button>
                 <button id="tab-ledger" role="tab" aria-controls="evidence" data-tab="ledger">Refund ledger</button>

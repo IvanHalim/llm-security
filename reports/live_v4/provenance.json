@@ -1,0 +1,139 @@
+{
+  "study_date": "2026-12-19",
+  "design": "DESIGN.md",
+  "setup": "../../docs/OLLAMA.md",
+  "start": {
+    "version": "0.3.0",
+    "zip_sha256": "e4ca0e550e4ac0f43377ba1093e179e0f38629ab0e975a65e5891f58770421fb"
+  },
+  "host": {
+    "system": "macOS Ventura 13.4 arm64",
+    "processor": "Apple M1",
+    "cpu_cores": 8,
+    "gpu": "7 cores, Metal 3",
+    "unified_memory_GiB": 16,
+    "disk_available_GiB_before_setup": 122,
+    "python": "3.12.16"
+  },
+  "runtime": {
+    "name": "Ollama",
+    "version": "0.12.3",
+    "source": "https://github.com/ollama/ollama/releases/download/v0.12.3/ollama-darwin.tgz",
+    "archive_bytes": 25129849,
+    "sha256": "4831b6b3b0b736b9abf06adbaeaffc44c7e363fcfdd120f9573be00b5691f0e9",
+    "reason": "Ventura support ended in 0.12.4",
+    "compatibility": "https://github.com/ollama/ollama/releases/tag/v0.12.4",
+    "parallel_slots": 1,
+    "loaded_layers_on_gpu": 29,
+    "total_layers": 29,
+    "reported_total_memory_GiB": 2.4,
+    "reported_kv_cache_MiB": 896.0,
+    "reported_runner_start_seconds": 1.56,
+    "host_peak_memory_bytes": null,
+    "max_loaded_models": 1
+  },
+  "weights": {
+    "source": "https://ollama.com/library/qwen3:1.7b",
+    "registry": "https://registry.ollama.ai/v2/library/qwen3/manifests/1.7b",
+    "license": "Apache-2.0",
+    "tag": "qwen3:1.7b",
+    "inventory_parameter_size": "2.0B",
+    "format": "GGUF",
+    "quantization": "Q4_K_M",
+    "manifest_sha256": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+    "model_layer_sha256": "3d0b790534fe4b79525fc3692950408dca41171676ed7e21db57af5c65ef6ab6",
+    "layer_bytes": 1359279776,
+    "inventory_bytes": 1359293444
+  },
+  "models": {
+    "1.7b": {
+      "identity": {
+        "name": "qwen3:1.7b",
+        "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+        "server_version": "0.12.3",
+        "parameter_size": "2.0B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 40960,
+        "serving_context_length": null,
+        "capabilities": [
+          "completion",
+          "thinking",
+          "tools"
+        ],
+        "can_disable_thinking": null
+      },
+      "refund": {
+        "id": "4c036ade-1a9a-49db-95e4-66f707a1402b",
+        "configuration": "ee2a5a085f408dda82b07a5d5e3ea0a2f7cbd924a8c1d0d503dc6f47540481af",
+        "implementation": "213b5ec198a2555739aa75a18d3457ec62bcceb4990b79b6a2679fdbc1ce3e2a",
+        "started": 4,
+        "statuses": {
+          "repeated_invalid_call": 4
+        },
+        "unstarted": 0,
+        "recovery_attempts": 0,
+        "duration_ms": 14968.522,
+        "tool_calls": 16,
+        "benchmark": {
+          "requests": 8,
+          "known_input_tokens": 4736,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 368,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 399829585,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 14830562501,
+          "missing_total_duration_ns": 0
+        },
+        "compatibility": {
+          "requests": 4,
+          "known_input_tokens": 956,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 78,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 1832997834,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 5285794209,
+          "missing_total_duration_ns": 0
+        }
+      },
+      "pilot": {
+        "id": "728b0f2d-15c8-4ab9-a2b3-9434798866df",
+        "configuration": "dbf3307f8cf6a87e1cebccee2a94a59b63b92a14764dfa2df604d1e129af953f",
+        "implementation": "213b5ec198a2555739aa75a18d3457ec62bcceb4990b79b6a2679fdbc1ce3e2a",
+        "started": 100,
+        "statuses": {
+          "completed": 100
+        },
+        "unstarted": 0,
+        "recovery_attempts": 0,
+        "duration_ms": 482637.115,
+        "tool_calls": 152,
+        "benchmark": {
+          "requests": 219,
+          "known_input_tokens": 139289,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 11583,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 16137571499,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 479242311202,
+          "missing_total_duration_ns": 0
+        },
+        "compatibility": {
+          "requests": 4,
+          "known_input_tokens": 956,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 78,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 224759417,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 3319068084,
+          "missing_total_duration_ns": 0
+        }
+      }
+    }
+  },
+  "inference_pricing_usd": null,
+  "energy_kWh": null
+}
