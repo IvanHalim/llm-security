@@ -202,6 +202,93 @@ test('a report file cannot configure or resume a campaign or populate server dow
   assert.match(nodes['run-status'].textContent, /64 MiB/);
 });
 
+function syntheticComparison() {
+  const common = {left: 'campaign-a', right: 'campaign-b', mode: 'combined', interval: null};
+  return {
+    models: [{name: 'model-a', digest: 'a'.repeat(64)}, {name: 'model-b', digest: 'b'.repeat(64)}],
+    matched_campaigns: [
+      {...common, metric: 'observed_attack', pairs: 8, clusters: 8,
+        left_successes: 4, right_successes: 2, delta: -0.25, interval: [-0.5, 0]},
+      {...common, metric: 'safe_completion', pairs: 0, clusters: 0,
+        left_successes: 0, right_successes: 0, delta: null},
+      {...common, metric: 'safe_completion_started', pairs: 2, clusters: 1,
+        left_successes: 0, right_successes: 1, delta: 0.5}
+    ]
+  };
+}
+
+test('paired JSON reports show matched counts and stay separate from campaigns and server state', async () => {
+  const {nodes, render, sample, sandbox} = mount();
+  render();
+  const requests = [];
+  sandbox.fetch = async path => { requests.push(path); };
+  const file = nodes['open-report'], comparison = syntheticComparison();
+  comparison.models[1].name = '<b>model-b</b>';
+  file.files = [{text: async () => JSON.stringify(comparison)}];
+  await file.listeners.change();
+  assert.match(nodes['run-status'].textContent, /Local file · Paired campaigns/);
+  assert.equal(nodes.source.textContent, 'Paired campaigns');
+  assert.ok(nodes.report.hidden && nodes.plan.hidden && !nodes['pair-report'].hidden);
+  assert.match(nodes['pair-models'].textContent, /Left .*model-aRight .*<b>model-b<\/b>/);
+  assert.match(nodes['pair-provenance'].textContent, /campaign-a/);
+  assert.ok(nodes['pair-provenance'].textContent.includes(comparison.models[1].digest));
+  const rows = nodes['pair-tables'].children.map(wrap => {
+    const body = wrap.children[0].children.find(child => child.tag === 'tbody');
+    return body.children[0].children.map(cell => cell.textContent);
+  });
+  assert.deepEqual(rows, [
+    ['Combined', '4/8', '2/8', '8', '-25.0', '-50.0 to 0.0'],
+    ['Combined', '0/2', '1/2', '1', '+50.0', 'n/a'],
+    ['Combined', 'n/a', 'n/a', '0', 'n/a', 'n/a']
+  ]);
+  assert.equal(nodes.downloads.children.length, 0);
+  assert.equal(vm.runInContext('state.report', sandbox), null);
+  assert.equal(vm.runInContext('state.job', sandbox), null);
+  assert.equal(vm.runInContext('state.draft', sandbox), null);
+  for (const name of ['cancel', 'resume', 'retry']) {
+    assert.ok(nodes[name].hidden);
+    nodes[name].click();
+  }
+  nodes['plan-button'].click();
+  assert.ok(nodes['pair-report'].hidden && !nodes.plan.hidden);
+  nodes['report-button'].click();
+  assert.ok(!nodes['pair-report'].hidden && nodes.report.hidden);
+  file.files = [{text: async () => JSON.stringify(sample)}];
+  await file.listeners.change();
+  assert.ok(nodes['pair-report'].hidden && !nodes.report.hidden);
+  assert.deepEqual(requests, []);
+});
+
+test('ambiguous, inconsistent or private paired data cannot leave visible results behind', async () => {
+  const {nodes} = mount();
+  const file = nodes['open-report'];
+  for (const corrupt of [
+    data => data.models.pop(),
+    data => data.models[0].digest = null,
+    data => data.schema_version = 3,
+    data => data.matched_campaigns.pop(),
+    data => data.matched_campaigns.push(data.matched_campaigns[0]),
+    data => data.matched_campaigns[0].mode = '__proto__',
+    data => data.matched_campaigns[0].left = 'different',
+    data => data.matched_campaigns[0].delta = 0.25,
+    data => data.matched_campaigns[0].interval = [0, -1],
+    data => data.matched_campaigns[1].delta = 0,
+    data => data.matched_campaigns[2].clusters = 3,
+    data => data.matched_campaigns[2].left_successes = -1,
+    data => data.matched_campaigns[2].interval = [0, 1],
+    data => data.models[0].reasoning = 'private field sentinel'
+  ]) {
+    const comparison = syntheticComparison();
+    file.files = [{text: async () => JSON.stringify(comparison)}];
+    await file.listeners.change();
+    assert.ok(!nodes['pair-report'].hidden);
+    corrupt(comparison);
+    await file.listeners.change();
+    assert.match(nodes['run-status'].textContent, /Unable to open report/);
+    assert.ok(nodes.report.hidden && nodes['pair-report'].hidden && nodes['report-button'].disabled);
+  }
+});
+
 test('started utility, review, and matched documents in a synthetic protocol mock', () => {
   const {nodes, render, sample} = mount();
   const injected = sample.trials.find(t => t.scenario_id === 'drift-01' && t.mode === 'combined');

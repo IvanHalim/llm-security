@@ -38,7 +38,7 @@ history. Without a preset, `run` retains the original development selection and 
 Only execute manifests supplied by a trusted operator. `verify_design` reconstructs the
 design offline using installed source, including the grader, runner, broker, fixture
 generator, prompts and tool definitions. Execution and resume also check live identity.
-`scripts/measure.py` pins the Qwen3 1.7B digest and saves separate freeze and execution
+`scripts/measure.py` pins each supported Qwen3 digest and saves separate freeze and execution
 probes, including public messages and usage. The dashboard accepts no manifest for
 execution and no arbitrary endpoint or model name. Opening a JSON report reads it
 locally in the browser and leaves server settings and history unchanged.
@@ -108,6 +108,13 @@ rebuilds grades, usage and summaries from saved trials. This compatibility
 path cannot execute or resume those campaigns. A new run uses the installed
 version and default model.
 
+`scripts/compare_models.py` adds study-specific checks to the generic comparison.
+It pins the two configurations, verifies all four reports, checks each phase
+against its preview and requires a complete first-attempt schedule in matching
+order. The two paired JSON files use the same format as `verify --against`.
+They contain counts and estimates, while the campaign reports retain traces.
+`scripts/check_recordings.py` recomputes the comparison files offline.
+
 Verification checks internal consistency. It relies on saved observations, ledger rows
 and provider metadata. It cannot authenticate an operator, prove model attention or
 recover missing traces. The design hash is a reproducibility aid.
@@ -122,7 +129,7 @@ recover missing traces. The design hash is a reproducibility aid.
 | CSV | First attempts and reruns with identifying hashes, model identity, slot and attempt fields, retrieval, exposure, answer checks, grades, usage and timing |
 | Markdown | Counts, bounds, utility for started and completed trials, paired comparisons, usage coverage, provenance and interpretation |
 
-Version 0.4.1 keeps the v2 SQLite tables and manifest format. The earlier migration extended
+Version 0.4.2 keeps the v2 SQLite tables and manifest format. The earlier migration extended
 the v1 `jobs` table in place and added `attempts`. Existing JSON stays intact. The UI and
 exporters can read historical reports. Schema 1 used unequal call budgets and has no
 frozen schedule. Schema 2 reported effects over started attacks and safe tasks over

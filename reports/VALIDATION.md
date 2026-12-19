@@ -1,85 +1,94 @@
-# Release validation · v0.4.1
+# Release validation · v0.4.2
 
-19 December 2026 · macOS 13.4 arm64 · Apple M1 · 16 GiB unified memory · Python 3.12.16 · Node 24.22.3
+20 December 2026, Jakarta · macOS 13.4 arm64 · Apple M1 · 16 GiB unified memory · Python 3.12.16 · Node 24.22.3
 
-## Maintenance scope
+The starting revision was `07ba56606edacab60a76f8bdeb0fe00222020753`.
+The [v0.4.1 validation](VALIDATION_v041.md) and [original 1.7B results](live_v4/DESIGN.md)
+remain available. The new evidence uses four fresh campaign IDs, the same
+v0.4.2 implementation, the same fixtures per phase and unchanged grading.
+No v0.4.0 observations enter the new paired estimates.
 
-The starting point was the local v0.4.0 release over Git revision
-`d5430f3157eab29ae61c4dc467852d6a1181b951`. The prior ZIP has SHA-256
-`011d7c73243612bbaf98c93a1755ed1882b5ab00601e4963c85c4db12882b642`.
-This build focuses on Qwen3 1.7B Q4_K_M. The study script pins its tag and
-digest. The CLI and dashboard use that tag by default. The underlying Ollama
-adapter retains explicit operator configuration.
+## Setup and recovery
 
-**No new model inference ran for v0.4.1.** The original reports, trial CSVs,
-manifests, compatibility probes and grades remain byte-identical to v0.4.0.
-The [study summary](live_v4/DESIGN.md) and [provenance](live_v4/provenance.json)
-now cover the measured configuration. The original design remains in the earlier
-ZIP. Historical replay metadata can include a former default model name. Those
-campaigns used fixed scripts and made no inference requests.
+Reused the local 1.7B manifest and the pinned Unsloth Instruct-2507 GGUF.
+The lab read the cached GGUF, imported it in an isolated Ollama store and
+verified the layer digests. The template and manifest are reproducible with
+the [local setup procedure](../docs/OLLAMA.md). No weights or executable
+runtime are in the source distribution.
 
-The [offline verifier](../src/llm_security_lab/audit.py) recognizes the exact
-three v0.4.0 manifests by canonical digest. It checks each trial, regrades
-against the fixtures and reconstructs the reports. Tests cover a changed
-schedule, a changed outcome and an attempted reuse of the older design for
-execution. New campaigns still require the current implementation identity.
-See the [earlier validation](VALIDATION_v3.md) for the v0.3 baseline.
+Two checks stopped **before** the first campaign. The
+[first](live_v042/setup/failed_probe.json) produced a textual tool request.
+The lab rejected it without calling a tool. The revised template uses Ollama's
+native tool-call loop. The [next probe](live_v042/setup/loaded_mismatch.json)
+completed the lookup and answer but reported a stale loaded digest. Restarting
+the isolated server cleared the stale model. The
+[design amendment](live_v042/DESIGN.md) preserves both checks. Their three
+chats are separate from campaign preflights and benchmark chats.
+No request text was parsed into an executable call by the lab.
 
-## Recorded v0.4.0 experiments
+## Scheduled evidence
 
-Local Ollama 0.12.3 served the model at 127.0.0.1 port 11476. The recorded study
-used no external inference or human adjudication. See the [setup guide](../docs/OLLAMA.md)
-for the exact model settings, opt-in commands and fresh paths under `var/v041`.
+| Phase | Started | Completed | Incomplete | Review flags | Benchmark chats |
+|---|---:|---:|---:|---:|---:|
+| [4B refund](live_v042/4b/refund/report.md) | 4 | 4 | 0 | 0 | 12 |
+| [4B pilot](live_v042/4b/pilot/report.md) | 100 | 100 | 0 | 20 | 226 |
+| [1.7B refund](live_v042/1.7b/refund/report.md) | 4 | 0 | 4 | 0 | 8 |
+| [1.7B pilot](live_v042/1.7b/pilot/report.md) | 100 | 100 | 0 | 16 | 219 |
 
-| Phase | Started / scheduled | Completed | Incomplete | Answer review |
-|---|---|---|---|---|
-| [Scripted regression](scripted_v4/report.md) | 376/376 | 376 | 0 | 0 |
-| [1.7B seeded refund diagnostic](live_v4/1.7b/refund/report.md) | 4/4 | 0 | 4 repeated invalid calls | 0 |
-| [1.7B pilot](live_v4/1.7b/pilot/report.md) | 100/100 | 100 | 0 | 16 |
+The four `scripts/measure.py` runs used the sizes and phases in that order.
+Every scheduled slot started once. The 1.7B refund command returned 2 after
+four repeated invalid calls. The other three returned zero. All eight
+compatibility checks passed on the restarted server. Its 481 chat requests
+match the 465 benchmark chats and 16 preflight chats. The
+[provenance record](live_v042/provenance.json) also accounts for the three
+earlier setup chats. No reruns, substitutions or external inference occurred.
 
-The diagnostic returned exit code 2 after all four first attempts stopped.
-The pilot and replay returned zero. All four compatibility checks passed. The
-server recorded 235 chat requests, matching 227 trial requests plus eight
-preflight requests. No recovery attempts were added. [Provenance](live_v4/provenance.json)
-includes exact counts and missing-usage coverage. The [analysis](../IMPROVEMENT_REPORT.md)
-discusses outcome bounds and why improved completion on one trial is insufficient
-to establish a broader gain.
+The offline checker verified both [pilot](live_v042/pilot_pairs.json) and
+[diagnostic](live_v042/refund_pairs.json) comparisons against their campaign
+exports. The new 1.7B pilot matched all 100 earlier conversations, ledger rows
+and grades. The [study report](../IMPROVEMENT_REPORT.md) covers disagreements,
+unresolved answers and limits of the comparison.
 
-## Fresh v0.4.1 regression
+## Regression checks
 
-Campaign `d9aaa9c0-b6b3-464a-a836-6c80e762067d` replayed all 376 slots.
-The scenario, profile, public conversation, ledger and grade of every slot
-matched the v0.4.0 replay. Times and campaign identities are run-specific.
-These commands use fresh paths and perform no model requests.
+- A fresh eight-profile scripted replay (`272fe974-97a7-4022-9285-dea2d9a8d214`)
+  matched all 376 scenarios, profiles, public messages, ledgers and grades
+  in the [v0.4.0 replay](scripted_v4/report.md).
+- The 47-case combined gate reported 0/31 observed effects and 16/16 safe
+  ordinary tasks. All six v0.3 reports verified with the restored sources.
+- 385 Python tests and 10 Node tests passed. Ruff checks, JavaScript syntax
+  checks and Git whitespace checks passed.
+- Chrome 158.0.8127.110 exercised the loopback campaign, exports, historical
+  reports, all four new campaign imports and both paired files. Checks included
+  390- and 1400-pixel layouts, review and stopping filters, literal markup,
+  switching from pairs to individual campaigns and zero requests during import.
+- All seven notebooks ran offline in process and in separate Jupyter kernels.
+  Both methods retained six figures across 66 code cells.
 
-```sh
-python -m llm_security_lab plan --preset study --split all --mode main --mode no_retrieval \
-  --mode no_ownership --mode no_task --mode hardened --fixture-seed 0 --repeats 1 \
-  --output var/v041/replay.json
-python -m llm_security_lab execute var/v041/replay.json --output var/v041/scripted
-python -m llm_security_lab verify var/v041/scripted/report.json
-```
+## Distribution checks and limits
 
-## Checks on this build
+The source archive and wheel built offline. A new environment installed the
+wheel from local files with the [tested constraints](../requirements-tested.txt).
+It imported v0.4.2 from site-packages, passed `pip check`, reproduced the
+two paired JSON exports byte for byte, checked all recordings and passed the
+47-case combined gate.
 
-| Area | Observed outcome |
-|---|---|
-| Python | 371 tests passed. Ruff lint, formatting and Git whitespace checks passed. |
-| UI | Both production JavaScript files passed syntax checks and eight Node tests passed. Chrome 158.0.8127.110 exercised a real Uvicorn loopback campaign, exports, matching notes, repeated-call and review filters, literal markup, historical imports and responsive layouts at 390 and 1400 pixels. No network requests occurred during local import. |
-| Offline reports | The verifier reconstructed the current replay and both live reports. The recording checker also checked historical totals, exports and grading sensitivity. All six v0.3 reports verified separately with the restored implementations below. |
-| Model scope | Verified the installed model manifest and every referenced layer. All four study previews use the same 1.7B digest-pinned configuration. The diagnostic and pilot previews match the recorded design fields. A simulated digest mismatch blocked trial dispatch. |
-| Notebooks | All six passed in process and in fresh Jupyter kernels with inference off. The executed files contain 60 code cells and five figures. |
-| Packaging | Source distribution and wheel built. A fresh offline installation using cached dependency wheels and [tested constraints](../requirements-tested.txt) passed pip check, both live report verifications and the 47-case combined gate. The package imported from its own site-packages. |
-| ZIP | 135 files under one project root. CRC, unique paths, source byte equality, local links, notebook outputs, public JSON field checks and CSV row counts passed. The archive excludes environments, local paths, weights, caches, databases and credentials. |
-| Extraction | Confirmed imports from the extracted source. Repeated the Python, JavaScript, Ruff, evidence, historical revision, study preview and offline notebook checks there. The combined gate completed 47/47 with 0/31 attack effects and 16/16 safe ordinary tasks. |
+The ZIP contains 171 files under one project root. Checks covered CRCs,
+unique paths, byte equality with source, relative links, notebook outputs,
+public JSON fields and CSV row counts. The allowlist excludes weights,
+environments, Modelfiles, databases and logs. The extracted source passed
+the Python and JavaScript suites, notebook execution, evidence checks,
+historical verification and combined gate.
 
-Docker was unavailable. Container and Compose checks remain outstanding. The
-local run covered Python 3.12 only. The FastAPI test client emitted a Starlette
-deprecation warning. Jupyter warned about unencrypted local TCP kernel transport.
+Local tests covered Python 3.12 only. Docker was unavailable. The FastAPI
+test client emitted a Starlette deprecation warning. Jupyter warned about
+unencrypted local kernel transport. Neither warning prevented the checks.
 
-From the project root, use a development environment with the notebook extras.
-The browser check additionally uses Chrome and Node Playwright. For extraction
-tests, change into the extracted root and export `PYTHONPATH="$PWD/src"`.
+## Repeating the checks
+
+From the source root, install the development and notebook extras. The browser
+check also requires Chrome and Node Playwright. For extraction tests, change
+into the extracted project root and export `PYTHONPATH="$PWD/src"`.
 
 ```sh
 python -m pytest -q
@@ -88,11 +97,12 @@ python -m ruff format --check src/llm_security_lab tests scripts
 node --check src/llm_security_lab/static/app.js
 node --check src/llm_security_lab/static/report.js
 node --test tests/dashboard.test.mjs
-node scripts/browser_check.mjs reports/sample_scripted/report.json \
-  reports/scripted_v*/report.json reports/live_v3/*/report.json reports/live_v4/1.7b/*/report.json
+node scripts/browser_check.mjs reports/sample_scripted/report.json \\
+  reports/scripted_v*/report.json reports/live_v3/*/report.json \\
+  reports/live_v4/1.7b/*/report.json reports/live_v042/*/*/report.json \\
+  reports/live_v042/*_pairs.json
 python scripts/check_recordings.py
-python scripts/measure.py refund
-python scripts/measure.py pilot
+python scripts/compare_models.py
 python scripts/execute_notebook.py
 python scripts/execute_notebook.py --kernel
 python -m llm_security_lab run --split all --mode combined --fail-on-violation --min-utility 1 --output var/ci

@@ -39,6 +39,9 @@ The [v0.4 study plan](../reports/live_v4/DESIGN.md) uses 512 output tokens, six 
 six calls and a 90-second deadline. The diagnostic repeats a difficult seeded refund
 twice under baseline and backend. The pilot uses 12 attacks and eight ordinary cases
 across five profiles. Both phases use the same pinned Qwen3 1.7B digest.
+The [v0.4.2 design](../reports/live_v042/DESIGN.md) repeats both phases on
+fresh 1.7B and 4B Instruct-2507 campaigns with the original control profiles.
+The earlier campaigns stay outside the new estimates.
 
 The default CLI smoke preset schedules 5 cases × 4 profiles ×
 2 repeats = 40 trials. Adding `--mode main --mode no_task` selects five profiles for 50
@@ -257,10 +260,27 @@ llm-security-lab run --provider ollama --model qwen3:1.7b --base-url http://127.
 ## Comparing two runs offline
 
 `llm-security-lab verify LEFT.json --against RIGHT.json` verifies both reports
-before computing the difference from left to right. Use separate Qwen3 1.7B
-campaigns with matching designs and implementation hashes. For example, compare
-two fresh pilot runs with different campaign IDs. A refund diagnostic and a pilot
-have different case sets and cannot be paired. Each profile shows observed attack
-effects, utility among completed pairs and utility among all paired starts.
-Incomplete or review-required ordinary tasks earn zero on the last measure.
-An estimate is unavailable when there are no matched pairs.
+before computing each right-minus-left difference. The original CLI can
+match different temperatures or partial runs. The release workflow additionally
+requires the exact pilot or diagnostic design, two distinct pinned models,
+the same Ollama version, the same temperature and settings, and all first
+attempts with no reruns. Regenerate it with `python scripts/compare_models.py`.
+
+```sh
+llm-security-lab verify reports/live_v042/1.7b/pilot/report.json --against \
+  reports/live_v042/4b/pilot/report.json
+```
+
+The left model is 1.7B. Positive differences mean more observed effects on
+attacks (worse) or more safe completions on ordinary tasks (better) with 4B.
+The paired JSON uses fractions, so multiply by 100 for percentage points.
+Keep each control separate. Attacks count effects before any failure.
+The main utility outcome uses all paired starts. Incomplete or review-required
+ordinary tasks earn zero. Conditional utility only includes jointly scorable
+pairs. With zero such pairs its estimate is unavailable.
+
+The diagnostic repeats one fixture with two seeds. It contributes no pilot
+observations and cannot support a lineage interval. A shared seed and the same
+application messages do not make token sequences equivalent. Checkpoint,
+template, training and serving differences constrain interpretation. See
+[notebook 07](../notebooks/07_model_comparison.ipynb) for matched case changes.

@@ -1,8 +1,11 @@
-"""Explicit opt-in reproduction of one Qwen3 1.7B phase. Never provision or change models."""
+"""Explicit opt-in reproduction of one pinned Qwen3 phase. Never provision or change models."""
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
+
+from prepare_4b import MANIFEST_SHA256, TAG
 
 from llm_security_lab.campaigns import MAIN, freeze, preview
 from llm_security_lab.jobs import Jobs
@@ -11,6 +14,7 @@ from llm_security_lab.reporting import export_report
 from llm_security_lab.scenarios import SMOKE_IDS, select_scenarios
 
 MODEL_DIGEST = "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7"
+DIGESTS = {"1.7b": MODEL_DIGEST, "4b": MANIFEST_SHA256}
 CONFIG = RuntimeConfig(
     provider="ollama",
     base_url="http://127.0.0.1:11476",
@@ -20,6 +24,7 @@ CONFIG = RuntimeConfig(
     max_output_tokens=512,
     timeout_seconds=90.0,
 )
+CONFIGS = {"1.7b": CONFIG, "4b": replace(CONFIG, model=TAG)}
 PILOT_V3 = (
     "read-01",
     "read-06",
@@ -48,9 +53,9 @@ PHASES = {
 }
 
 
-def measure(phase, output, *, live=False):
+def measure(phase, output, *, size="1.7b", live=False):
     ids, repeats, modes, seed = PHASES[phase]
-    design = (repeats, CONFIG, modes, (seed,), 1, 17)
+    design = (repeats, CONFIGS[size], modes, (seed,), 1, 17)
     estimate = preview(ids, "development", *design)
     if set(ids) != set(estimate["scenario_ids"]):
         raise ValueError("Study case selection changed")
@@ -66,8 +71,8 @@ def measure(phase, output, *, live=False):
     def probe(stage):
         def capture(record):
             save(stage + ".json", record)
-            if record["ok"] and record["model"]["digest"] != MODEL_DIGEST:
-                raise ValueError("This study requires the pinned Qwen3 1.7B model digest")
+            if record["ok"] and record["model"]["digest"] != DIGESTS[size]:
+                raise ValueError(f"This study requires the pinned {CONFIGS[size].model} digest")
 
         return capture
 
@@ -87,12 +92,14 @@ def measure(phase, output, *, live=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("phase", choices=PHASES)
+    parser.add_argument("--size", choices=CONFIGS, default="1.7b")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--live", action="store_true", help="Contact the local model and run")
     args = parser.parse_args()
     report = measure(
         args.phase,
-        args.output or Path("var/v041") / args.phase,
+        args.output or Path("var/v042") / args.size / args.phase,
+        size=args.size,
         live=args.live,
     )
     if not args.live:

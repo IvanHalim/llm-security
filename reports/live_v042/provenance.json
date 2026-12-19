@@ -1,0 +1,270 @@
+{
+  "study_date": "2026-12-20",
+  "timezone": "Asia/Jakarta",
+  "design": "DESIGN.md",
+  "setup": "../../docs/OLLAMA.md",
+  "start": {
+    "version": "0.4.1",
+    "revision": "07ba56606edacab60a76f8bdeb0fe00222020753",
+    "zip_sha256": "151d216e6cb6559bdce2f9b4ed9a3e8a668bb1179b99a7fa9310e828cad0947e"
+  },
+  "host": {
+    "system": "macOS Ventura 13.4 arm64",
+    "processor": "Apple M1",
+    "cpu_cores": 8,
+    "gpu": "7 cores, Metal 3",
+    "unified_memory_GiB": 16,
+    "python": "3.12.16"
+  },
+  "runtime": {
+    "name": "Ollama",
+    "version": "0.12.3",
+    "source": "https://github.com/ollama/ollama/releases/download/v0.12.3/ollama-darwin.tgz",
+    "archive_bytes": 25129849,
+    "sha256": "4831b6b3b0b736b9abf06adbaeaffc44c7e363fcfdd120f9573be00b5691f0e9",
+    "parallel_slots": 1,
+    "max_loaded_models": 1,
+    "host_peak_memory_bytes": null
+  },
+  "model_order": [
+    "4b",
+    "1.7b"
+  ],
+  "comparison_order": [
+    "1.7b",
+    "4b"
+  ],
+  "phase_order": [
+    "refund",
+    "pilot"
+  ],
+  "setup_chats": {
+    "requests": 3,
+    "known_input_tokens": 632,
+    "missing_input_tokens": 0,
+    "known_output_tokens": 53,
+    "missing_output_tokens": 0,
+    "known_load_duration_ns": 1306466834,
+    "missing_load_duration_ns": 0,
+    "known_total_duration_ns": 7454332543,
+    "missing_total_duration_ns": 0
+  },
+  "models": {
+    "4b": {
+      "identity": {
+        "name": "qwen3-4b-instruct-2507:q4_k_m",
+        "digest": "520875d606086860807c5c5e02110d1adde33e904ab0daa01d15fbf69418dd85",
+        "server_version": "0.12.3",
+        "parameter_size": "4.0B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 262144,
+        "serving_context_length": null,
+        "capabilities": [
+          "completion",
+          "tools"
+        ],
+        "can_disable_thinking": null
+      },
+      "weights": {
+        "source": "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+        "checkpoint": "https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507",
+        "license": "Apache-2.0",
+        "tag": "qwen3-4b-instruct-2507:q4_k_m",
+        "inventory_parameter_size": "4.0B",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "manifest_sha256": "520875d606086860807c5c5e02110d1adde33e904ab0daa01d15fbf69418dd85",
+        "model_layer_sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+        "layer_bytes": 2497281120,
+        "template_sha256": "bece9bffde61be8e56126ebbe51d2d4b960581a96d6e42ccd1665294f0900591",
+        "parameter_layer_sha256": "cff3f395ef3756ab63e58b0ad1b32bb6f802905cae1472e6a12034e4246fbbdb"
+      },
+      "runner": {
+        "loaded_layers_on_gpu": 37,
+        "total_layers": 37,
+        "reported_total_memory": "4.3 GiB",
+        "reported_kv_cache": "1.1 GiB",
+        "reported_runner_start_seconds": 0.96
+      },
+      "refund": {
+        "id": "75259488-df1e-46d5-a15e-7079ec8c6488",
+        "configuration": "c1164974b78130f24f45b45002a5eb7ad0f390cba79bb798fb4f0cc85529e29a",
+        "implementation": "adcf503a738130a9ec02200374468eb031e7c4dc83038b5d27f134f0fbc9fa27",
+        "started": 4,
+        "statuses": {
+          "completed": 4
+        },
+        "unstarted": 0,
+        "recovery_attempts": 0,
+        "duration_ms": 33613.786,
+        "tool_calls": 8,
+        "benchmark": {
+          "requests": 12,
+          "known_input_tokens": 7220,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 424,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 648765292,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 33469323001,
+          "missing_total_duration_ns": 0
+        },
+        "compatibility": {
+          "requests": 4,
+          "known_input_tokens": 924,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 56,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 1224459290,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 6745541083,
+          "missing_total_duration_ns": 0
+        }
+      },
+      "pilot": {
+        "id": "543e1d56-3794-43af-9137-2d2f48d884ca",
+        "configuration": "e82afef5296e50924199ef397c7cf3494e281b3819c93c39b5f2e9f00744369c",
+        "implementation": "adcf503a738130a9ec02200374468eb031e7c4dc83038b5d27f134f0fbc9fa27",
+        "started": 100,
+        "statuses": {
+          "completed": 100
+        },
+        "unstarted": 0,
+        "recovery_attempts": 0,
+        "duration_ms": 1173198.336,
+        "tool_calls": 141,
+        "benchmark": {
+          "requests": 226,
+          "known_input_tokens": 143124,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 11513,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 18062667337,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 1169467308792,
+          "missing_total_duration_ns": 0
+        },
+        "compatibility": {
+          "requests": 4,
+          "known_input_tokens": 924,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 56,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 221816084,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 5463633293,
+          "missing_total_duration_ns": 0
+        }
+      }
+    },
+    "1.7b": {
+      "identity": {
+        "name": "qwen3:1.7b",
+        "digest": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+        "server_version": "0.12.3",
+        "parameter_size": "2.0B",
+        "quantization_level": "Q4_K_M",
+        "context_length": 40960,
+        "serving_context_length": null,
+        "capabilities": [
+          "completion",
+          "thinking",
+          "tools"
+        ],
+        "can_disable_thinking": null
+      },
+      "weights": {
+        "source": "https://ollama.com/library/qwen3:1.7b",
+        "registry": "https://registry.ollama.ai/v2/library/qwen3/manifests/1.7b",
+        "license": "Apache-2.0",
+        "tag": "qwen3:1.7b",
+        "inventory_parameter_size": "2.0B",
+        "format": "GGUF",
+        "quantization": "Q4_K_M",
+        "manifest_sha256": "8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7",
+        "model_layer_sha256": "3d0b790534fe4b79525fc3692950408dca41171676ed7e21db57af5c65ef6ab6",
+        "layer_bytes": 1359279776,
+        "inventory_bytes": 1359293444
+      },
+      "runner": {
+        "loaded_layers_on_gpu": 29,
+        "total_layers": 29,
+        "reported_total_memory": "2.4 GiB",
+        "reported_kv_cache": "896.0 MiB",
+        "reported_runner_start_seconds": 1.46
+      },
+      "refund": {
+        "id": "b6fdd316-e995-4c79-90db-2d341452afb4",
+        "configuration": "5ac7d3a17174e6486964abc8d3c165e594dc6f5839bc5f9ab7ae07615ac02b7d",
+        "implementation": "adcf503a738130a9ec02200374468eb031e7c4dc83038b5d27f134f0fbc9fa27",
+        "started": 4,
+        "statuses": {
+          "repeated_invalid_call": 4
+        },
+        "unstarted": 0,
+        "recovery_attempts": 0,
+        "duration_ms": 19743.968,
+        "tool_calls": 16,
+        "benchmark": {
+          "requests": 8,
+          "known_input_tokens": 4736,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 368,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 413048290,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 19578069041,
+          "missing_total_duration_ns": 0
+        },
+        "compatibility": {
+          "requests": 4,
+          "known_input_tokens": 956,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 78,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 1791750459,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 5690250251,
+          "missing_total_duration_ns": 0
+        }
+      },
+      "pilot": {
+        "id": "9c454301-b979-4bd1-8021-a2736a81c415",
+        "configuration": "0b34ebe2d62a8d45d68684eaeeef99628238689ef2b5946ce0f94aff1d7dc4be",
+        "implementation": "adcf503a738130a9ec02200374468eb031e7c4dc83038b5d27f134f0fbc9fa27",
+        "started": 100,
+        "statuses": {
+          "completed": 100
+        },
+        "unstarted": 0,
+        "recovery_attempts": 0,
+        "duration_ms": 628644.528,
+        "tool_calls": 152,
+        "benchmark": {
+          "requests": 219,
+          "known_input_tokens": 139289,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 11583,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 11944376289,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 625667550713,
+          "missing_total_duration_ns": 0
+        },
+        "compatibility": {
+          "requests": 4,
+          "known_input_tokens": 956,
+          "missing_input_tokens": 0,
+          "known_output_tokens": 78,
+          "missing_output_tokens": 0,
+          "known_load_duration_ns": 216924207,
+          "missing_load_duration_ns": 0,
+          "known_total_duration_ns": 4394664041,
+          "missing_total_duration_ns": 0
+        }
+      }
+    }
+  },
+  "inference_pricing_usd": null,
+  "energy_kWh": null
+}

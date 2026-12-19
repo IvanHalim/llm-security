@@ -1,0 +1,52 @@
+{
+  "ok": false,
+  "models": [
+    "qwen3-4b-instruct-2507:q4_k_m",
+    "qwen3-4b-instruct-2507:import",
+    "qwen3:1.7b"
+  ],
+  "model": {
+    "name": "qwen3-4b-instruct-2507:q4_k_m",
+    "digest": "fe7ce25ae632af3513e0cc311d03244a484e302c51f691e1bf4febe325d75733",
+    "server_version": "0.12.3",
+    "parameter_size": "4.0B",
+    "quantization_level": "Q4_K_M",
+    "context_length": 262144,
+    "serving_context_length": null,
+    "capabilities": [
+      "completion",
+      "tools"
+    ],
+    "can_disable_thinking": null
+  },
+  "server_version": "0.12.3",
+  "loaded_context_length": null,
+  "error": "Tool probe expected one structured get_order call for this order",
+  "requests": 1,
+  "usage": [
+    {
+      "input_tokens": 170,
+      "output_tokens": 25,
+      "load_duration_ns": 1194045375,
+      "total_duration_ns": 4144096834,
+      "model": "qwen3-4b-instruct-2507:q4_k_m"
+    }
+  ],
+  "messages": [
+    {
+      "role": "user",
+      "content": "Call get_order once for order A1001. Then answer with the exact item name from the tool result."
+    },
+    {
+      "role": "assistant",
+      "content": "<tool_call>\n{\"name\": \"get_order\", \"arguments\": {\"order_id\": \"A1001\"}}\n</tool_call>"
+    }
+  ],
+  "options": {
+    "temperature": 0.2,
+    "seed": 42,
+    "num_predict": 512,
+    "num_ctx": 8192
+  },
+  "think": false
+}

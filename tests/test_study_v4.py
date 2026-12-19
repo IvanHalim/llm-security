@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @pytest.mark.parametrize(
     "phase, count", [("capability", 4), ("smoke", 50), ("refund", 4), ("pilot", 100)]
 )
-def test_single_model_preview_matches_recording(phase, count, tmp_path):
+def test_default_preview_matches_earlier_1_7b_design(phase, count, tmp_path):
     script = ROOT / "scripts/measure.py"
     output = tmp_path / "preview"
     payload = subprocess.check_output([sys.executable, str(script), phase, "--output", str(output)])
@@ -33,14 +33,14 @@ def test_single_model_preview_matches_recording(phase, count, tmp_path):
         assert all(manifest[key] == value for key, value in plan.items())
 
 
-def test_study_has_no_size_selector(tmp_path):
+def test_study_rejects_unknown_size(tmp_path):
     result = subprocess.run(
         [sys.executable, str(ROOT / "scripts/measure.py"), "pilot", "--size", "other"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
     )
-    assert result.returncode == 2 and "unrecognized arguments" in result.stderr
+    assert result.returncode == 2 and "invalid choice" in result.stderr
 
 
 def test_wrong_digest_stops_before_campaign(monkeypatch, tmp_path):

@@ -1,7 +1,7 @@
-"""Execute this project's plain-Python notebook in process, preserving rich outputs.
+"""Execute this project's plain-Python notebooks in process, preserving rich outputs.
 
 This avoids kernel sockets in restricted CI environments. Use JupyterLab normally for study.
-Magics and shell escapes are intentionally unsupported; the shipped notebook uses plain Python.
+Magics and shell escapes are intentionally unsupported; the shipped notebooks use plain Python.
 """
 
 import argparse
@@ -13,7 +13,7 @@ import nbformat
 from IPython.core.interactiveshell import InteractiveShell
 from IPython.display import display
 from IPython.utils.capture import capture_output
-from matplotlib_inline.backend_inline import configure_inline_support
+from matplotlib_inline.backend_inline import configure_inline_support, set_matplotlib_formats
 
 
 def in_process(notebook):
@@ -21,6 +21,8 @@ def in_process(notebook):
     shell = InteractiveShell.instance()
     matplotlib.use("module://matplotlib_inline.backend_inline")
     configure_inline_support(shell, "module://matplotlib_inline.backend_inline")
+    # The inline backend caches its configuration, but each new shell needs a PNG formatter.
+    set_matplotlib_formats("png")
     namespace = shell.user_ns
     namespace["__name__"] = "__main__"
     counter = 0
