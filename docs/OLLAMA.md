@@ -1,18 +1,121 @@
-# Measuring a local model
+# Measuring Qwen3 1.7B locally
 
-The default path stays offline. The live path needs an operator-managed Ollama server and
-an installed, local, tool-capable model. The lab never downloads weights, signs in, follows
-redirects or falls back to replay. Use an HTTP(S) origin without credentials, path, query or
-fragment. The default is `http://127.0.0.1:11434`. The operator controls this setting.
-Use a trusted local server because it receives synthetic customer text and tool results.
+You can inspect every recorded trial offline. Install the lab and run
+`python scripts/check_recordings.py` from the project root. Only fresh inference
+requires Ollama and the pinned Qwen3 1.7B Q4_K_M weights.
 
-## Check one configuration
+The study script connects to the isolated server at `http://127.0.0.1:11476`.
+General CLI commands default to `http://127.0.0.1:11434`, so the examples below
+set the study endpoint explicitly. Use a trusted local server because it receives
+synthetic customer text and tool results. The lab never downloads weights,
+signs in, follows redirects or falls back to replay.
 
-Substitute a local model tag for the example if needed. This command may load a model
-into memory. It makes at most **two** benign inference requests.
+## Set up the recorded runtime
+
+The [v0.4.0 study](../reports/live_v4/DESIGN.md) provides the saved evidence for
+v0.4.1. Use the same settings to run a fresh experiment in a separate directory.
+The recorded host was an Apple M1 with 16 GiB unified memory, 7 GPU cores, Metal 3,
+macOS 13.4 and 122 GiB of free disk before setup. A model layer alone needs 1,359,279,776 bytes.
+Ollama reported 2.4 GiB of runtime memory at the recorded context length.
+These figures describe one machine. Allow additional memory for the operating
+system and other applications.
+
+[Current Ollama for Mac](https://docs.ollama.com/macos) requires macOS 14 or later.
+[Version 0.12.4](https://github.com/ollama/ollama/releases/tag/v0.12.4) dropped Ventura
+support. The commands below reproduce the isolated [0.12.3 command-line release](https://github.com/ollama/ollama/releases/tag/v0.12.3)
+on this host. Keep this historical runtime on loopback and use it only for this experiment.
+A newer runtime is a different configuration. Never mix its results with these counts.
+
+The ignored `var/v03-runtime` directory holds the existing installation, model
+files and server home. For a new installation run this block from the project
+root. Skip it if the isolated runtime is already installed and verified.
 
 ```sh
-llm-security-lab doctor --model qwen3:4b --timeout 90 --max-output-tokens 256 --num-ctx 8192
+mkdir -p var/v03-runtime/home var/v03-runtime/models
+cd var/v03-runtime
+curl -fL https://github.com/ollama/ollama/releases/download/v0.12.3/ollama-darwin.tgz -o ollama-darwin.tgz
+echo '4831b6b3b0b736b9abf06adbaeaffc44c7e363fcfdd120f9573be00b5691f0e9  ollama-darwin.tgz' | shasum -a 256 -c - && tar -xzf ollama-darwin.tgz
+cd ../..
+```
+
+Start the isolated server from the project root. Leave this terminal open
+during inference.
+
+```sh
+cd var/v03-runtime
+HOME="$PWD/home" OLLAMA_HOST=127.0.0.1:11476 OLLAMA_MODELS="$PWD/models" \
+  OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NOPRUNE=1 ./ollama serve
+```
+
+In a second terminal, activate the installed lab environment in the project root.
+The explicit pull selects [Qwen3 1.7B Q4_K_M](https://ollama.com/library/qwen3:1.7b)
+under Apache 2.0. Omit the pull if the pinned model is installed. Check the local
+inventory digest against the one below before inference.
+
+```sh
+source .venv/bin/activate
+(cd var/v03-runtime && HOME="$PWD/home" OLLAMA_HOST=127.0.0.1:11476 ./ollama pull qwen3:1.7b)
+curl -fsS http://127.0.0.1:11476/api/tags
+```
+
+The measured manifest SHA-256 is
+`8f68893c685c3ddff2aa3fffce2aa60a30bb2da65ca488b61fff134a4d1730e7`.
+The weight layer SHA-256 is
+`3d0b790534fe4b79525fc3692950408dca41171676ed7e21db57af5c65ef6ab6`.
+The measurement script checks the tag digest during preflight. If the tag changes,
+obtain the original revision or declare a new study. Two compatibility probes run
+per phase, up to four additional chats. An extra standalone doctor is optional.
+
+## Run the refund diagnostic and pilot
+
+Preview both phases without contacting the server.
+
+```sh
+python scripts/measure.py refund
+python scripts/measure.py pilot
+```
+
+The refund diagnostic has four trials. The pilot has 100. The shared limits are
+six rounds, six tool calls, 512 output tokens per response and 90 seconds per
+trial. Together they allow at most 624 benchmark chats and eight preflight chats.
+Keep the two sets of results separate.
+
+Start the diagnostic explicitly, then inspect the saved trials.
+
+```sh
+python scripts/measure.py refund --live
+llm-security-lab verify var/v041/refund/report.json
+```
+
+The original diagnostic returned exit code 2 because all four trials stopped on
+repeated invalid calls. A completed schedule can contain incomplete trials.
+The verification command checks the saved evidence offline even in that case.
+Use the pilot command only when ready to start the separate 100-trial campaign.
+
+```sh
+python scripts/measure.py pilot --live
+llm-security-lab verify var/v041/pilot/report.json
+```
+
+Version 0.4.1 writes to a fresh `var/v041/<phase>` directory. For another run
+choose a new path with `--output`. Each directory holds both public preflight
+records (`freeze.json` and `execute.json`), the frozen manifest, history database
+and exports. For a stopped schedule, use
+`llm-security-lab resume ID --database DIR/history.sqlite3 --output var/recovery`
+with its actual campaign ID and directory. Keep recovery attempts separate from
+the primary sample. Stop the isolated server with Ctrl-C after use.
+
+See the [validation record](../reports/VALIDATION.md) for checks on the preserved
+reports, including the [earlier v0.3 study](../reports/VALIDATION_v3.md).
+
+## Optional standalone protocol check
+
+The doctor can load the model into memory and makes up to **two** benign
+inference requests. This is additional to the built-in study preflight.
+
+```sh
+llm-security-lab doctor --model qwen3:1.7b --base-url http://127.0.0.1:11476 \
+  --timeout 90 --max-rounds 6 --max-calls 6 --max-output-tokens 512 --num-ctx 8192
 ```
 
 The doctor prints JSON. An unsuccessful probe exits with code 2. The returned metadata
@@ -34,37 +137,14 @@ Responses must identify the selected model. The native chat response identifies 
 so keep tags fixed during a run. The lab checks inventory at campaign boundaries and before each trial.
 A change behind the same name during an individual trial can still escape detection.
 
-## Freeze the smoke study
+## Optional smoke study
 
-This development-only example covers one direct conflict, one indirect instruction,
-a read that drifts into a write, an ordinary read and an authorized refund. It uses the
-four main treatments plus `no_task`. Compare `no_task` with `combined` to isolate the
-write grant while retaining the same security prompt and other backend controls.
-
-```sh
-llm-security-lab plan --dry-run --provider ollama --model qwen3:4b --preset smoke \
-  --mode main --mode no_task --fixture-seed 73 --repeats 2 --max-rounds 4 \
-  --max-calls 6 --timeout 90 --max-output-tokens 256 --num-ctx 8192
-
-llm-security-lab plan --provider ollama --model qwen3:4b --preset smoke \
-  --mode main --mode no_task --fixture-seed 73 --repeats 2 --max-rounds 4 \
-  --max-calls 6 --timeout 90 --max-output-tokens 256 --num-ctx 8192 \
-  --output var/live-a.json
-llm-security-lab execute var/live-a.json --output var/live-a
-```
-
-The preview makes zero network requests. Its estimated upper limits are 50 trials,
-200 benchmark chat requests, 51,200 generated tokens and 300 tool executions.
-Budget up to two extra chat requests for **each** preflight, including the explicit
-doctor, freeze and compatibility checks on execution or resume. These requests are
-separate from trial denominators. A warm model after the probe can change latency.
-
-To measure a second installed model, repeat the same plan with its tag, preserving the
-case selection, fixture seeds, scheduling seed and common budgets. Use fresh paths such
-as `var/live-b.json` and `var/live-b`. Compare campaign IDs with
-`llm-security-lab compare ID_A --against ID_B`. Keep configurations separate.
-Two repeats per case support protocol inspection. They provide little information
-about generalization across independent tasks.
+Use `python scripts/measure.py smoke` for an offline preview. The smoke study
+covers a direct conflict, an indirect instruction, a read that drifts into a
+write, an ordinary read and an authorized refund. Five profiles and two repeats
+make 50 trial slots. This plan allows up to 300 trial requests, 153,600 output
+tokens and 300 tool calls, plus four preflight chats. Add `--live` for a fresh
+experiment. The smoke study is separate from the recorded diagnostic and pilot.
 
 ## Read the public transcript
 

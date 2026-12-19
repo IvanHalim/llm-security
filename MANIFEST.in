@@ -1,6 +1,9 @@
-include LICENSE README.md Dockerfile compose.yaml requirements-tested.txt
+include LICENSE README.md IMPROVEMENT_REPORT.md Dockerfile compose.yaml requirements-tested.txt
 recursive-include docs *.md
 recursive-include notebooks *.ipynb
 recursive-include tests *.py *.mjs
-recursive-include scripts *.py
+recursive-include scripts *.py *.mjs
 recursive-include reports *.md *.json *.csv
+include reports/live_v3/capability/restore.patch
+include reports/live_v3/smoke/restore.patch
+include IMPROVEMENT_REPORT_v3.md reports/live_v3/restore.patch

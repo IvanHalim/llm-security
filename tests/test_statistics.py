@@ -119,8 +119,13 @@ def test_between_configuration_comparison_refuses_mismatched_campaigns(cases):
     selection = [cases["drift-01"], cases["benign-07"]]
     first, second = (run_experiment(selection, modes=("combined",), repeats=2) for _ in range(2))
     result = compare_campaigns(first, second)
-    assert [r["pairs"] for r in result] == [2, 2]
+    assert [r["pairs"] for r in result] == [2, 2, 2]
     assert all(r["delta"] == 0 and r["interval"] is None for r in result)
+    second["trials"][-1]["grade"].update(scorable=False, benign_workflow_success=None)
+    counts = {r["metric"]: r for r in compare_campaigns(first, second)}
+    assert counts["safe_completion"]["pairs"] == 1
+    assert counts["safe_completion_started"]["pairs"] == 2
+    assert counts["safe_completion_started"]["delta"] == -0.5
     second["manifest"]["evidence_type"] = "live_model"
     with pytest.raises(ValueError, match="Incompatible"):
         compare_campaigns(first, second)

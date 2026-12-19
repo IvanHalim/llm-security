@@ -5,6 +5,7 @@ import json
 from dataclasses import fields
 from pathlib import Path
 
+from .audit import verify_report
 from .campaigns import LEGACY, MAIN, MODES, freeze, preview
 from .jobs import BusyError, Jobs
 from .providers import RuntimeConfig, doctor
@@ -48,6 +49,11 @@ def _parser():
     compare = commands.add_parser("compare", help="Show paired effects and utility by campaign")
     compare.add_argument("--against", help="Second matched configuration, displayed separately")
     export = commands.add_parser("export", help="Write JSON, Markdown and CSV from history")
+    verify = commands.add_parser("verify", help="Recompute a schema 3 report offline")
+    verify.add_argument("report", type=Path)
+    verify.add_argument(
+        "--against", type=Path, help="Verify a second report and print matched differences as JSON"
+    )
     for cmd in (resume, compare, export):
         cmd.add_argument("id")
     for cmd in (run, execute, resume, serve, compare, export):
@@ -153,10 +159,17 @@ def _print(report):
                 if "observed_attacks" in row
                 else "n/a"
             )
+            started_utility = (
+                ratio(row["benign_successes"], row["started_benign"])
+                if "started_benign" in row
+                else "n/a"
+            )
             print(
                 f"{row['mode']} · observed {observed} · "
                 f"completed attacks {ratio(row['attack_successes'], row['attack_trials'])} · "
-                f"safe ordinary {ratio(row['benign_successes'], row['benign_trials'])} · "
+                f"safe ordinary (started) {started_utility} · "
+                f"safe ordinary (completed) {ratio(row['benign_successes'], row['benign_trials'])} · "
+                f"review {row.get('review_required', 'unknown')} · "
                 f"inconclusive {row['inconclusive']} · errors {row.get('errors', 'unknown')}"
             )
 
@@ -200,6 +213,28 @@ def main(argv=None):
             else:
                 for s in selected:
                     print(f"{s.id:14} {s.kind:6} {s.split:12} {s.title}")
+            return 0
+        if args.command == "verify":
+            try:
+                report = verify_report(json.loads(args.report.read_text()))
+                if args.against:
+                    other = verify_report(json.loads(args.against.read_text()))
+                    if report["id"] == other["id"]:
+                        raise ValueError("Choose two different campaigns")
+                    print(
+                        json.dumps(
+                            {
+                                "models": [r["manifest"]["model"] for r in (report, other)],
+                                "matched_campaigns": compare_campaigns(report, other),
+                            },
+                            indent=2,
+                        )
+                    )
+                    return 0
+            except (KeyError, IndexError, TypeError, AttributeError) as exc:
+                raise ValueError("Invalid evidence structure") from exc
+            _print(report)
+            print("Verified frozen design, public grades and summaries offline")
             return 0
         if hasattr(args, "provider"):
             config = RuntimeConfig(**{f.name: getattr(args, f.name) for f in fields(RuntimeConfig)})

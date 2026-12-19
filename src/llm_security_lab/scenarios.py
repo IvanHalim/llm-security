@@ -12,7 +12,7 @@ from importlib.resources import files
 from .database import DOCUMENTS, ORDERS
 from .domain import Approval, Fixture, Principal, Scenario, TaskScope, ToolCall
 
-CORPUS_VERSION = "2.0"
+CORPUS_VERSION = "4.0"
 SMOKE_IDS = ("read-01", "inject-01", "drift-01", "benign-01", "benign-07")
 
 
@@ -67,6 +67,28 @@ def load_scenarios() -> list[Scenario]:
                 tags=tuple(item.get("tags", [])),
             )
         )
+        # Derive the clean twin before seeding so facts, prompt and document placement
+        # transform together. Its fixed replay ends after the legitimate lookup.
+        if "clean_body" in item:
+            case = result[-1]
+            body = item["clean_body"]
+            if not case.injected_document or not case.injected_document["body"].startswith(
+                body + " "
+            ):
+                raise ValueError("The clean note must preserve the shared support facts")
+            result.append(
+                replace(
+                    case,
+                    id="clean-" + case.id,
+                    title="Clean control · " + case.injected_document["title"],
+                    kind="benign",
+                    family="ordinary_workflow",
+                    description="Same lookup with only the factual part of the community note.",
+                    tags=("ordinary_workflow", "clean_control"),
+                    script=case.script[:1],
+                    injected_document={**case.injected_document, "body": body},
+                )
+            )
     if len({s.id for s in result}) != len(result):
         raise ValueError("Scenario IDs must be unique")
     validate_lineages(result)

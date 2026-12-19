@@ -171,6 +171,7 @@ function renderPlan(p) {
 function busy(value) {
   state.busy = value;
   $('history').disabled = value;
+  $('open-report').disabled = value;
   $('settings').disabled = value;
   $('resume').disabled = $('retry').disabled = value;
   $('run').disabled = value || !state.draft;
@@ -217,7 +218,8 @@ async function poll(id) {
     const counts = job.evidence_type ?
       `${job.incomplete} incomplete · ${job.errors} errors · ${job.rerun_count} reruns` : 'Historical campaign';
     const source = sourceNames[job.evidence_type || job.report?.evidence_type] || 'Campaign';
-    renderStatus(`${source} · ${label(job.state)} · ${job.completed}/${job.total} trials`,
+    // The history counter includes incomplete first attempts.
+    renderStatus(`${source} · ${label(job.state)} · ${job.completed}/${job.total} slots recorded`,
       [counts, job.error].filter(Boolean).join(' · '), Boolean(job.error));
     $('progress').max = job.total || 1;
     $('progress').value = job.completed;
@@ -245,6 +247,7 @@ async function poll(id) {
   }
 }
 async function follow(action, id) {
+  if (action !== 'start' && !id) return;
   clearTimeout(state.timer);
   busy(true);
   $('cancel').hidden = $('resume').hidden = $('retry').hidden = true;
@@ -289,6 +292,7 @@ for (const id of ['smoke', 'clear', 'select-all']) {
   });
 }
 $('cancel').addEventListener('click', async () => {
+  if (!state.job) return;
   $('cancel').disabled = true;
   $('cancel').textContent = 'Stopping…';
   try {
@@ -331,6 +335,7 @@ async function initialize() {
     planChanged();
     const active = (await historyList()).find(running);
     if (active) follow('open', active.id);
+    else $('open-report').disabled = false;
   } catch (error) {
     renderStatus('Unable to load the lab', error.message, true);
   }

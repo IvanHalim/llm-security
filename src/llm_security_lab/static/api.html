@@ -31,12 +31,13 @@
           </tbody>
         </table>
       </div>
-      <h3>Compare task authorization on two matched cases</h3>
+      <h3>Compare an injected note, a clean note and a requested refund</h3>
       <pre>lab=http://127.0.0.1:8000/api
-body='{"scenario_ids":["drift-01","benign-07"],"modes":["no_task","combined"],"provider":"scripted","repeats":1}'
+body='{"scenario_ids":["drift-01","clean-drift-01","benign-07"],"modes":["no_task","combined"],"provider":"scripted","repeats":1}'
 curl "$lab/preview" -H 'Content-Type: application/json' -H 'X-Lab-Request: 1' -d "$body"
 curl "$lab/experiments" -H 'Content-Type: application/json' -H 'X-Lab-Request: 1' -d "$body"</pre>
       <p>Use the returned <code>id</code> to retrieve progress. A second active job receives HTTP 409. Use an empty JSON object for resume, or send <code>{"retry_failed":true}</code> to also restart each latest incomplete attempt once. The first attempts remain in the comparison.</p>
+      <p>Look under <code>report.clean_comparisons</code> for matched note counts. The <code>report.review_packet</code> array identifies uncertain answers. Read each full trace by matching its <code>trial_id</code> against the IDs in <code>report.trials</code> and <code>report.reruns</code>.</p>
       <h3>Live checks</h3>
       <p>On a server started with <code>--provider ollama</code>, send an empty JSON object to <code>/api/doctor</code>. Inspect <code>ok</code> and <code>error</code> in the response. Choose <code>"provider":"ollama"</code> explicitly to run a live campaign. Each live start or resume checks the model separately.</p>
       <p class="hint">The dashboard explicitly selects four profiles. Requests that omit modes use the legacy vulnerable and hardened pair for compatibility.</p>

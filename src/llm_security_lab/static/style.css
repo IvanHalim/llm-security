@@ -24,6 +24,9 @@ body {
 .version {font:11px var(--mono);color:var(--muted)}
 .topbar label {margin:0 0 0 auto}
 .topbar select {width:min(32%,360px)}
+.topbar .file-picker {margin:0;cursor:pointer}
+.file-picker:focus-within {outline:3px solid #22997e;outline-offset:2px}
+.file-picker:has(:disabled) {opacity:.58;cursor:default}
 .intro {margin:28px 0;justify-content:space-between}
 h1,h2,h3,p {margin:0}
 h1 {font-size:clamp(29px,3vw,40px);letter-spacing:-1.7px;line-height:1.2}
@@ -112,6 +115,8 @@ progress::-moz-progress-bar {background:var(--bar)}
 #metrics progress {margin-top:5px;min-width:86px}
 #metrics td {vertical-align:top}
 #trial-summary {margin:16px 0 8px}
+#trial-summary blockquote {max-height:220px;overflow:auto;font-size:13px}
+#trial-summary .answer {background:var(--faint);border-color:var(--muted)}
 .outcome {font-size:11px;background:var(--faint);font-weight:600;padding:3px 7px;border-radius:4px;display:inline-block;margin:6px 5px 0 0}
 .outcome.bad {color:#9b362f;background:#fdefee}
 .outcome.warning {color:#865e09;background:#fff6d9}

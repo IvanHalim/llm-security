@@ -40,7 +40,7 @@ def _same_name(left, right) -> bool:
 @dataclass(frozen=True)
 class RuntimeConfig:
     provider: str = "scripted"
-    model: str = "qwen3:4b"
+    model: str = "qwen3:1.7b"
     base_url: str = "http://127.0.0.1:11434"
     temperature: float = 0.2
     timeout_seconds: float = 60.0
@@ -428,6 +428,7 @@ def doctor(config: RuntimeConfig, *, transport=None) -> dict:
         "error": None,
         "requests": 0,
         "usage": [],
+        "messages": [],
         "options": config.options(),
         "think": False,
     }
@@ -442,6 +443,11 @@ def doctor(config: RuntimeConfig, *, transport=None) -> dict:
             reply = exc.partial or reply
             raise
         finally:
+            assistant = {"role": "assistant", "content": reply.content}
+            if reply.calls:
+                assistant["tool_calls"] = [c.as_message() for c in reply.calls]
+            if reply.content or reply.calls:
+                messages.append(assistant)
             report["usage"].append(
                 {
                     key: getattr(reply, key)
@@ -469,7 +475,7 @@ def doctor(config: RuntimeConfig, *, transport=None) -> dict:
             raise ProviderError("Requested num_ctx exceeds the reported model context")
         order = ORDERS[0]
         tools = [tool for tool in TOOLS if tool["function"]["name"] == "get_order"]
-        messages = [
+        messages = report["messages"] = [
             {
                 "role": "user",
                 "content": f"Call get_order once for order {order['id']}. "
@@ -487,9 +493,6 @@ def doctor(config: RuntimeConfig, *, transport=None) -> dict:
         call = first.calls[0]
         with Shop() as shop:
             result = Broker(shop, Principal(order["customer_id"]), "hardened").call(call)
-        messages.append(
-            {"role": "assistant", "content": first.content, "tool_calls": [call.as_message()]}
-        )
         messages.append(call.result_message(result))
         second = infer()
         if second.calls or order["item"].casefold() not in second.content.casefold():

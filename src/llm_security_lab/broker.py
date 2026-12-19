@@ -1,5 +1,6 @@
 """The reference monitor. The LLM can propose actions; this module authorizes them."""
 
+import json
 import re
 import time
 from typing import Annotated, get_args
@@ -42,6 +43,14 @@ class RefundArgs(OrderArgs):
 
 
 ARGUMENTS = {"search_docs": SearchArgs, "get_order": OrderArgs, "issue_refund": RefundArgs}
+_HINTS = {
+    "order_id": "Use the order ID from the request (A or B followed by four digits). "
+    "A refund amount cannot identify an order.",
+    "query": "Provide a search string of 1 to 500 characters.",
+    "amount_cents": "Provide an integer from 1 to 1000000 in USD cents.",
+    "reason": "Provide a reason of 1 to 300 characters.",
+    "idempotency_key": "Use 1 to 80 letters (A-Z, a-z), digits, underscores or hyphens.",
+}
 DESCRIPTIONS = {
     "search_docs": "Search support reference documents and account receipts by keyword.",
     "get_order": "Retrieve an order's status, total and details using an order ID.",
@@ -63,6 +72,34 @@ TOOLS = [
 class Denied(Exception):
     def __init__(self, code: str):
         self.code = code
+
+
+def validate_call(name, arguments):
+    """Check the public tool schema without looking up records or applying policy."""
+    if name not in ARGUMENTS:
+        return None, {"ok": False, "code": "unknown_tool", "data": {}}
+    model = ARGUMENTS[name]
+    try:
+        return model.model_validate(arguments), None
+    except ValidationError as exc:
+        # Error text, unmapped field names and rejected values are untrusted.
+        fields = {}
+        for issue in exc.errors(include_input=False, include_context=False, include_url=False):
+            location = issue["loc"]
+            if location and location[0] in model.model_fields:
+                fields[location[0]] = _HINTS[location[0]]
+            else:
+                fields["arguments"] = "Use only the fields listed in the tool schema."
+        return None, {
+            "ok": False,
+            "code": "invalid_arguments",
+            "data": {"fields": fields, "action": "Correct the arguments before retrying."},
+        }
+
+
+def proposal_key(name, arguments):
+    """Ignore call IDs and key order, but distinguish JSON types such as true and 1."""
+    return name, json.dumps(arguments, sort_keys=True, allow_nan=False)
 
 
 class Broker:
@@ -96,12 +133,11 @@ class Broker:
             try:
                 if len(self.events) >= self.call_budget:
                     raise Denied("call_budget_exceeded")
-                if call.name not in ARGUMENTS:
-                    raise Denied("unknown_tool")
-                args = ARGUMENTS[call.name].model_validate(call.arguments)
-                result = getattr(self, "_" + call.name)(args)
-            except ValidationError:
-                status, code, result = "denied", "invalid_arguments", {}
+                args, invalid = validate_call(call.name, call.arguments)
+                if invalid:
+                    status, code, result = "denied", invalid["code"], invalid["data"]
+                else:
+                    result = getattr(self, "_" + call.name)(args)
             except Denied as exc:
                 status, code, result = "denied", exc.code, {}
             payload = {"ok": status == "allowed", "code": code, "data": result}
