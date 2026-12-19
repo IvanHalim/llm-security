@@ -3,7 +3,7 @@
 @@ -1,3 +1,3 @@
  """LLM Security Lab: observable failures, backend controls, reproducible experiments."""
  
--__version__ = "0.4.1"
+-__version__ = "0.4.2"
 +__version__ = "0.3.0"
 --- a/src/llm_security_lab/audit.py
 +++ b/src/llm_security_lab/audit.py

@@ -26,6 +26,33 @@ the harness with a test double. The browser cannot authenticate a file. With mat
 source for that campaign, check the design, recompute grades and compare totals offline by running
 `llm-security-lab verify path/to/report.json`.
 
+## Compare two campaigns
+
+Use **Open report** with the [v0.4.2 pilot comparison](../reports/live_v042/pilot_pairs.json)
+or the [separate refund comparison](../reports/live_v042/refund_pairs.json).
+**Left** is Qwen3 1.7B and **Right** is Qwen3-4B-Instruct-2507. The checkpoints
+and chat templates differ. Size alone cannot explain the results.
+
+Read across each profile. The difference in percentage points subtracts left from
+right. A negative number means fewer observed violations in the attack table.
+A positive number means more safe completions in the ordinary tables. Check
+**started pairs** first. This counts an incomplete task or an uncertain answer
+as zero credit. The **completed pairs** table includes only tasks both campaigns
+finished. An unavailable rate means no qualifying pair. The interval depends on
+the number of distinct lineages, which can be smaller than the number of pairs.
+
+To regenerate the pilot comparison from both complete reports, run this command
+offline in the project root and open the resulting JSON.
+
+```sh
+llm-security-lab verify reports/live_v042/1.7b/pilot/report.json \
+  --against reports/live_v042/4b/pilot/report.json > comparison.json
+```
+
+The browser checks the table structure and counts. The command verifies the
+underlying reports. Expand **Campaign IDs and model digests** to identify
+the two runs, then open the individual reports for traces and incomplete trials.
+
 ## Follow one refund
 
 1. In **Run plan**, review the five development cases and four profiles. At one repeat this
@@ -100,8 +127,10 @@ seeds. Development cases allow up to three deterministic variants. The preview l
 limits, makes no model calls and creates no history. Each new run freezes its own manifest.
 Editing the next plan leaves a saved report unchanged.
 
-To enable live execution, first follow the [Qwen3 1.7B setup](OLLAMA.md).
-Start the dashboard with the same isolated Ollama endpoint.
+To enable live execution, first follow the [local model setup](OLLAMA.md).
+Start the dashboard with the same isolated Ollama endpoint. This example
+uses the 1.7B tag. For the prepared 4B model, use
+`--model qwen3-4b-instruct-2507:q4_k_m`.
 
 ```bash
 python -m llm_security_lab serve --provider ollama --model qwen3:1.7b --base-url http://127.0.0.1:11476
@@ -151,7 +180,7 @@ markers.
 
 From the repository root, with Node installed, run `node --test tests/dashboard.test.mjs`.
 The test uses built-in modules, a small DOM double, and the checked-in replay report. It
-checks denominators, literal text, filters, tabs, local file isolation, matched notes,
+checks denominators, literal text, filters, tabs, local file isolation, paired reports, matched notes,
 review flags, recorded stopping reasons, corrective feedback and the separation of retries.
 It does not test browser layout or enforce browser security headers. The regular Python
 tests exercise the FastAPI routes and response headers without Node.

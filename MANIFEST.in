@@ -6,4 +6,4 @@ recursive-include scripts *.py *.mjs
 recursive-include reports *.md *.json *.csv
 include reports/live_v3/capability/restore.patch
 include reports/live_v3/smoke/restore.patch
-include IMPROVEMENT_REPORT_v3.md reports/live_v3/restore.patch
+include IMPROVEMENT_REPORT_v041.md IMPROVEMENT_REPORT_v3.md reports/live_v3/restore.patch

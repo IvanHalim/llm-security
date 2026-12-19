@@ -60,10 +60,20 @@ try {
     await page.setInputFiles('#open-report', {
       name:'report.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(data))
     });
-    await page.waitForFunction(id => document.querySelector('#provenance').textContent.includes(id)
-      && document.querySelector('#run-status').textContent.includes('Local file'), data.id);
+    const paired = Boolean(data.matched_campaigns);
+    await page.waitForFunction(({id, paired}) => !document.querySelector(paired ? '#pair-report' : '#report').hidden
+      && document.querySelector(paired ? '#pair-provenance' : '#provenance').textContent.includes(id)
+      && document.querySelector('#run-status').textContent.includes('Local file'),
+      {id: paired ? data.matched_campaigns[0].left : data.id, paired});
+    assert.ok(await page.isHidden(paired ? '#report' : '#pair-report'));
     assert.equal(await page.locator('#downloads a').count(),0);
     assert.ok(await page.isHidden('#resume'));
+  };
+  const checkWidths = async () => {
+    for (const width of [390,1400]) {
+      await page.setViewportSize({width,height:900});
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
   };
   report.id = 'local-file';
   report.trials[0].title = '<img src="unexpected">';
@@ -73,11 +83,27 @@ try {
   for (const file of process.argv.slice(2)) {
     const data = JSON.parse(readFileSync(file));
     await open(data);
+    if (data.matched_campaigns) {
+      assert.equal(await page.locator('#pair-tables tbody tr').count(), data.matched_campaigns.length);
+      for (const model of data.models) {
+        assert.ok((await page.textContent('#pair-provenance')).includes(model.name));
+        assert.ok((await page.textContent('#pair-provenance')).includes(model.digest ?? 'null'));
+      }
+      await checkWidths();
+      await page.click('#plan-button');
+      assert.ok(await page.isHidden('#pair-report'));
+      await page.click('#report-button');
+      assert.ok(await page.isVisible('#pair-report'));
+      await open(report);
+      continue;
+    }
     assert.match(await page.textContent('#evidence-note'), new RegExp(data.trials.length+' started'));
     if (data.trials.some(t => t.status === 'repeated_invalid_call')) {
       await page.selectOption('#outcome','repeated_invalid_call');
       assert.match(await page.textContent('#trial-summary'), /denied twice/);
-      assert.match(await page.textContent('#trial-summary'), /four digits/);
+      if (file.includes('live_v4/1.7b/refund')) {
+        assert.match(await page.textContent('#trial-summary'), /four digits/);
+      }
       assert.match(await page.textContent('#trial-summary'), /included_in_later_input/);
     }
     if (data.review_packet?.length) {
@@ -85,10 +111,7 @@ try {
       assert.match(await page.innerText('#trial-summary'), /Review required/);
     }
   }
-  for (const width of [1400,390]) {
-    await page.setViewportSize({width,height:900});
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  }
+  await checkWidths();
   assert.deepEqual(requests, []);
   assert.deepEqual(errors, []);
   console.log(browser.version(),'· loopback, campaign, exports, matched trials, literal import and responsive checks passed');

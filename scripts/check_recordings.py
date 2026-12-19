@@ -1,8 +1,12 @@
 """Check bundled public exports offline. Never run provider code or apply imported patches."""
 
+import hashlib
 import json
 from collections import Counter
 from pathlib import Path
+
+from compare_models import BUNDLED, PHASES, SIZES, pair
+from prepare_4b import GGUF_SHA256, MANIFEST_SHA256, TEMPLATE
 
 from llm_security_lab.audit import verify_report
 from llm_security_lab.campaigns import materialize
@@ -74,7 +78,7 @@ def regrade(report):
 def check(folder, historical=False):
     report = load(folder / "report.json")
     manifest = report["manifest"]
-    if folder.parent == LIVE or folder.parent.parent == CURRENT:
+    if folder.parent == LIVE or folder.parent.parent in (CURRENT, BUNDLED):
         assert report["evidence_type"] == "live_model"
         assert load(folder / "manifest.json") == manifest
         for stage in ("freeze", "execute"):
@@ -97,6 +101,34 @@ def check(folder, historical=False):
     if historical:
         regrade(report)
     return report
+
+
+def check_comparison():
+    study = load(BUNDLED / "provenance.json")
+    assert set(study["models"]) == set(SIZES)
+    assert study["models"]["1.7b"]["weights"] == load(CURRENT / "provenance.json")["weights"]
+    large = study["models"]["4b"]["weights"]
+    assert large["manifest_sha256"] == MANIFEST_SHA256
+    assert large["model_layer_sha256"] == GGUF_SHA256
+    assert large["template_sha256"] == hashlib.sha256(TEMPLATE.encode()).hexdigest()
+    setup = []
+    for name, count in (("failed_probe", 1), ("loaded_mismatch", 2)):
+        probe = load(BUNDLED / "setup" / f"{name}.json")
+        assert not probe["ok"] and probe["requests"] == len(probe["usage"]) == count
+        setup.extend(probe["usage"])
+    assert totals(setup) == study["setup_chats"]
+    for phase in PHASES:
+        reports = []
+        for size in SIZES:
+            folder = BUNDLED / size / phase
+            report = check(folder)
+            model = study["models"][size]
+            assert report["manifest"]["model"] == model["identity"]
+            assert model["identity"]["digest"] == model["weights"]["manifest_sha256"]
+            assert resources(folder, report) == model[phase]
+            reports.append(report)
+        assert pair(phase, *reports) == load(BUNDLED / f"{phase}_pairs.json")
+        print(phase, "matched models, schedules, contrasts and usage checked")
 
 
 def main():
@@ -126,6 +158,7 @@ def main():
         assert report["manifest"]["model"] == model["identity"]
         assert report["planned_trials"] == len(report["trials"]) == slots
         assert resources(folder, report) == model[phase]
+    check_comparison()
 
 
 if __name__ == "__main__":

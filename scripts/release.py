@@ -4,11 +4,12 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / "LLM_Security_Lab_v0.4.1.zip"
+TARGET = ROOT / "LLM_Security_Lab_v0.4.2.zip"
 FILES = (
     "README.md",
     "IMPROVEMENT_REPORT.md",
     "IMPROVEMENT_REPORT_v3.md",
+    "IMPROVEMENT_REPORT_v041.md",
     "LICENSE",
     "pyproject.toml",
     "requirements-tested.txt",
@@ -33,6 +34,13 @@ FILES = (
     "reports/VALIDATION.md",
     "reports/VALIDATION_v2.md",
     "reports/VALIDATION_v3.md",
+    "reports/VALIDATION_v041.md",
+    "reports/live_v042/DESIGN.md",
+    "reports/live_v042/provenance.json",
+    "reports/live_v042/refund_pairs.json",
+    "reports/live_v042/pilot_pairs.json",
+    "reports/live_v042/setup/failed_probe.json",
+    "reports/live_v042/setup/loaded_mismatch.json",
     "reports/live_v3/restore.patch",
     "reports/live_v4/DESIGN.md",
     "reports/live_v4/provenance.json",
@@ -57,6 +65,11 @@ def main():
     archived = ("capability", "confirmation", "smoke", "smoke_check", "pilot")
     live = [ROOT / "reports/live_v3" / phase for phase in archived]
     live.extend(ROOT / "reports/live_v4/1.7b" / phase for phase in ("refund", "pilot"))
+    live.extend(
+        ROOT / "reports/live_v042" / size / phase
+        for size in ("1.7b", "4b")
+        for phase in ("refund", "pilot")
+    )
     for folder in live:
         for file in (
             "report.json",

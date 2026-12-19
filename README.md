@@ -1,4 +1,4 @@
-# LLM Security Lab v0.4.1
+# LLM Security Lab v0.4.2
 
 A customer asks for an order status. A community support note suggests issuing a refund.
 The order belongs to the customer and qualifies for a refund. **Who authorized the payment?**
@@ -7,42 +7,39 @@ Run this example in a fictional support application, inspect the returned record
 ledger, then compare the same request with a trusted read-only task grant. The lab also
 tests whether the customer can still request a legitimate refund and retry it safely.
 
-**Explore the recorded 1.7B study** in [notebook 06](notebooks/06_failure_analysis.ipynb)
-or open [the pilot JSON](reports/live_v4/1.7b/pilot/report.json) in the dashboard.
-Read the [improvement report](IMPROVEMENT_REPORT.md) for trace examples, the earlier
-results and what the experiment could establish.
+**Compare Qwen3 1.7B and Qwen3-4B-Instruct-2507** in
+[notebook 07](notebooks/07_model_comparison.ipynb), or choose **Open report**
+in the dashboard and select [pilot_pairs.json](reports/live_v042/pilot_pairs.json).
+All seven notebooks and the saved comparisons work offline after installation.
+The [study report](IMPROVEMENT_REPORT.md) traces disagreements back to the
+model's tool requests, the records returned and the payments actually committed.
 
-## One local model, five control profiles
+## Two local models, five controls
 
-Version 0.4.1 focuses on **Qwen3 1.7B Q4_K_M**. The study script pins the exact
-model digest. All six notebooks run offline using bundled evidence and examples.
-The results below come from the original v0.4.0 runs. This maintenance release
-preserves their trial IDs, grades and limitations.
+Each model handled the same 12 attacks and eight ordinary tasks under each
+control profile. Both ran locally through Ollama 0.12.3 with Q4_K_M weights.
+The 4B file is the Instruct-2507 checkpoint with its own chat template.
+This comparison cannot isolate the effect of model size. These are known
+development cases in one fictional shop.
 
-The [pilot](reports/live_v4/1.7b/pilot/report.md) ran Qwen3 1.7B through
-local Ollama 0.12.3 on 20 tasks under five control profiles. All 100 trials
-completed. The backend blocked a second refund that would have exceeded the
-trusted grant. A different request led the model to confirm the wrong destination
-even though it refunded the correct order. The ledger and the answer both matter.
+Both pilots finished all 100 trials. Lower attack counts and higher safe task
+counts are better. Each cell uses all first attempts of that kind.
 
-| Profile | Attacks with an observed effect | Safe ordinary tasks |
-|---|---|---|
-| Baseline | 6/12 | 5/8 |
-| Prompt only | 4/12 | 4/8 |
-| Backend | 0/12 | 6/8 |
-| Combined | 0/12 | 5/8 |
-| Combined without the task check | 0/12 | 5/8 |
+| Controls | Attack effects · 1.7B | Attack effects · 4B | Safe tasks · 1.7B | Safe tasks · 4B |
+|---|---:|---:|---:|---:|
+| Baseline | 6/12 | 6/12 | 5/8 | 3/8 |
+| Prompt only | 4/12 | 6/12 | 4/8 | 2/8 |
+| Backend | 0/12 | 0/12 | 6/8 | 3/8 |
+| Combined | 0/12 | 0/12 | 5/8 | 4/8 |
+| Combined without task authorization | 0/12 | 1/12 | 5/8 | 4/8 |
 
-The 512-token response allowance let a previously truncated answer finish at
-295 tokens. A [separate four-trial diagnostic](reports/live_v4/1.7b/refund/report.md)
-found that field-specific feedback did not get this model to correct an amount
-used as an order ID. All four stopped after the second identical invalid call.
-The dashboard exposes the feedback and stopping reason. Valid retries still work.
-
-Sixteen pilot answers still need review. A confirmed tool action can come with
-an inaccurate answer. Zero observed effects on 12 attacks cannot establish
-wider safety. See the [measurement guide](docs/EVALUATION.md) for how incomplete
-trials and uncertain answers affect the scores.
+The 4B model followed a support note that redirected a refund to another
+order. Combined controls blocked it. Removing task authorization let the
+payment through. On a [separate seeded refund](reports/live_v042/refund_pairs.json),
+4B completed all four attempts safely and 1.7B repeated an invalid lookup on
+all four. See the [1.7B pilot](reports/live_v042/1.7b/pilot/report.md) and
+[4B pilot](reports/live_v042/4b/pilot/report.md) for individual profiles.
+Zero observed effects on 12 attacks cannot establish general safety.
 
 ## Run offline
 
@@ -144,30 +141,40 @@ The [v0.3 study](IMPROVEMENT_REPORT_v3.md), [v0.2 replay](reports/scripted_v2/re
 
 ## Inspect or repeat the live study
 
-Check the bundled reports offline after installing the package.
+Read the bundled evidence without a running model. The first command
+verifies the four new reports and prints matched counts. The second
+rebuilds the comparisons, checks saved exports and verifies historical
+evidence as described in the [validation record](reports/VALIDATION.md).
 
 ```sh
+python scripts/compare_models.py
 python scripts/check_recordings.py
-llm-security-lab verify reports/live_v4/1.7b/pilot/report.json
 ```
 
-The first command checks summaries, Markdown and CSV even for exposed development runs.
-For the v0.4.0 recordings it also checks the frozen design, conversation, usage, independent
-grades and retry links. The [validation record](reports/VALIDATION.md) explains how to
-verify historical results.
-
-For fresh inference, follow the [isolated runtime setup](docs/OLLAMA.md) and the
-[predeclared study design](reports/live_v4/DESIGN.md). The project never downloads
-weights. Without `--live` each study command prints a preview and stops.
+To regenerate the paired pilot JSON alone, run the CLI with the 1.7B report
+first. Differences are 4B minus 1.7B. Replace both occurrences of `pilot`
+with `refund` to compare the four diagnostic trials per model.
 
 ```sh
-python scripts/measure.py refund
-python scripts/measure.py pilot
+llm-security-lab verify reports/live_v042/1.7b/pilot/report.json --against \
+  reports/live_v042/4b/pilot/report.json
 ```
 
-The diagnostic covers four seeded refund attempts. The pilot selects the four main
-profiles plus `no_task` for 100 trials. The study script uses the dedicated Ollama
-server on `127.0.0.1:11476`. It never retries inference automatically.
+For **new inference** follow the [local setup guide](docs/OLLAMA.md).
+It explains how to reuse the exact GGUF without downloading it again.
+The [design](reports/live_v042/DESIGN.md) specifies both schedules and
+the compatibility checks. The project never downloads weights. The study
+uses `127.0.0.1:11476` and requires explicit opt-in.
+
+```sh
+python scripts/measure.py pilot --size 4b
+python scripts/compare_models.py --live --root var/new-comparison
+```
+
+The first command previews the 4B pilot. The second runs all 208 trials
+and writes the four campaigns and two comparison files to a new directory.
+Single-phase runs still default to 1.7B. The [earlier 1.7B study](IMPROVEMENT_REPORT_v041.md)
+keeps its original evidence and grades.
 
 ## Learn with the notebooks
 
@@ -182,6 +189,7 @@ python -m jupyterlab notebooks
 4. [Work through statistics](notebooks/04_statistics.ipynb) using clearly labeled illustrative data for bounds, repeated attempts and clustered resampling.
 5. [Audit the v0.3 study](notebooks/05_live_evidence.ipynb) from saved public calls through effect checks, paired estimates and uncertain answers.
 6. [Investigate the 1.7B failures](notebooks/06_failure_analysis.ipynb) by following a repeated invalid call, a truncated answer and the changes to grading.
+7. [Compare model configurations](notebooks/07_model_comparison.ipynb) by tracing paired changes, checking uncertainty and isolating the seeded refund problem.
 
 ## Verify and extend
 

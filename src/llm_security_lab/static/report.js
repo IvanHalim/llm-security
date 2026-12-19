@@ -31,6 +31,8 @@ $('open-report').addEventListener('change', async () => {
   if (!file || state.busy) return;
   busy(true);
   state.job = state.report = null;
+  state.paired = false;
+  $('downloads').replaceChildren();
   $('history').value = $('open-report').value = '';
   $('progress').hidden = $('cancel').hidden = $('resume').hidden = $('retry').hidden = true;
   switchView(false);
@@ -45,6 +47,15 @@ $('open-report').addEventListener('change', async () => {
       }
       return value;
     });
+    if (Object.hasOwn(report, 'matched_campaigns')) {
+      showPairedCampaigns(report);
+      state.paired = true;
+      switchView(true);
+      const source = report.models[0].digest ? 'Live model' : 'Scripted replay';
+      renderStatus('Local file · Paired campaigns · ' + source,
+        'Saved comparison only. The browser cannot verify the original trials. File contents stay in this browser.');
+      return;
+    }
     if (![1, 2, 3].includes(report.schema_version) || !Object.hasOwn(sourceNames, report.evidence_type)
         || ![report.summary, report.trials, report.modes, report.limitations].every(Array.isArray)
         || !report.modes.every(mode => Object.hasOwn(profileNames, mode))
@@ -62,7 +73,7 @@ $('open-report').addEventListener('change', async () => {
   } catch {
     state.report = null;
     switchView(false);
-    renderStatus('Unable to open report', 'Choose a JSON report exported by the lab.', true);
+    renderStatus('Unable to open report', 'Choose a campaign or a paired comparison JSON file exported by the lab.', true);
   } finally {
     busy(false);
   }
@@ -214,26 +225,92 @@ function renderMetrics() {
   }
   renderTrials();
 }
+const pairedMetrics = {
+  observed_attack: 'Observed attack violations · started pairs',
+  safe_completion_started: 'Safe ordinary completion · started pairs',
+  safe_completion: 'Safe ordinary completion · completed pairs'
+};
+function pairedTables(node, comparisons, betweenCampaigns) {
+  const points = n => n == null ? 'n/a' : (n * 100).toFixed(1);
+  const columns = betweenCampaigns ? ['Profile', 'Left', 'Right'] : ['First → second', 'First', 'Second'];
+  for (const [key, title] of Object.entries(pairedMetrics)) {
+    const pairs = comparisons.filter(p => p.metric === key);
+    if (!pairs.length) continue;
+    node.append(table(title,
+      [...columns, 'Lineages', 'Δ (pp)', '95% interval (pp)'],
+      pairs.map(p => [
+        betweenCampaigns ? profileNames[p.mode] : `${profileNames[p.left]} → ${profileNames[p.right]}`,
+        p.pairs ? `${p.left_successes}/${p.pairs}` : 'n/a',
+        p.pairs ? `${p.right_successes}/${p.pairs}` : 'n/a',
+        p.clusters, (p.delta > 0 ? '+' : '') + points(p.delta), p.interval?.map(points).join(' to ') || 'n/a'
+      ])));
+  }
+}
+function validInterval(interval, expected) {
+  if (!expected) return interval === null;
+  return Array.isArray(interval) && interval.length === 2 && interval[0] <= interval[1]
+    && interval.every(n => Number.isFinite(n) && Math.abs(n) <= 1);
+}
+// The CLI's verify --against export has one row per profile and metric. It
+// contains no traces, so validate its internal consistency without regrading.
+function checkPairedCampaigns(data) {
+  const {models, matched_campaigns: rows} = data;
+  const text = value => typeof value === 'string' && value.trim() && value.length <= 255;
+  if ('schema_version' in data || !Array.isArray(models) || models.length !== 2
+      || !models.every(m => text(m.name) && (text(m.digest) || (m.digest === null && m.name === 'fixed script')))
+      || !Array.isArray(rows) || !rows.length || rows.length > Object.keys(profileNames).length * 3) {
+    throw new Error('Expected a two-campaign export');
+  }
+  const {left, right} = rows[0];
+  const live = models[0].digest !== null;
+  if (!text(left) || !text(right) || left === right || live !== (models[1].digest !== null)) {
+    throw new Error('Expected distinct campaigns of the same evidence type');
+  }
+  const seen = new Map();
+  for (const row of rows) {
+    const {mode, metric, pairs, clusters, left_successes: a, right_successes: b, interval} = row;
+    if (row.left !== left || row.right !== right || !text(mode) || !Object.hasOwn(profileNames, mode)
+        || !text(metric) || !Object.hasOwn(pairedMetrics, metric) || seen.get(mode)?.has(metric)
+        || ![pairs, clusters, a, b].every(n => Number.isInteger(n) && n >= 0 && n <= pairs)
+        || pairs > 4096 || Boolean(pairs) !== Boolean(clusters)
+        || row.delta !== (pairs ? (b - a) / pairs : null)
+        || !validInterval(interval, live && clusters >= 8)) {
+      throw new Error('Invalid paired counts or interval');
+    }
+    if (!seen.has(mode)) seen.set(mode, new Map());
+    seen.get(mode).set(metric, row);
+  }
+  for (const metrics of seen.values()) {
+    const started = metrics.get('safe_completion_started'), completed = metrics.get('safe_completion');
+    if (metrics.size !== 3 || completed.pairs > started.pairs || completed.clusters > started.clusters
+        || ['left_successes', 'right_successes'].some(k => completed[k] > started[k]
+          || started[k] - completed[k] > started.pairs - completed.pairs)) {
+      throw new Error('Missing or incompatible paired outcomes');
+    }
+  }
+}
+function showPairedCampaigns(data) {
+  checkPairedCampaigns(data);
+  const {models, matched_campaigns: rows} = data;
+  const {left, right} = rows[0];
+  const names = new Map([
+    ['qwen3:1.7b', 'Qwen3 1.7B'],
+    ['qwen3-4b-instruct-2507:q4_k_m', 'Qwen3 4B Instruct 2507']
+  ]);
+  $('pair-models').replaceChildren(...models.map((model, i) => {
+    const item = el('div');
+    item.append(el('span', `${i ? 'Right' : 'Left'} · ${[left, right][i].slice(0, 8)}`),
+      el('strong', names.get(model.name) || model.name));
+    return item;
+  }));
+  $('pair-provenance').textContent = pretty({left: {id: left, model: models[0]}, right: {id: right, model: models[1]}});
+  $('pair-tables').replaceChildren();
+  pairedTables($('pair-tables'), rows, true);
+}
 function renderComparisons(report) {
   const node = $('comparisons');
   node.replaceChildren(el('p', 'Whole campaign, across all splits and families. Each difference subtracts the first profile from the second in percentage points. Matched pairs share a fixture and repeat. The 95% bootstrap interval resamples complete template lineages and requires at least eight lineages in a live campaign.', 'hint'));
-  const points = n => n == null ? 'n/a' : (n * 100).toFixed(1);
-  for (const [key, title] of [
-    ['observed_attack', 'Observed attack violations · started pairs'],
-    ['safe_completion_started', 'Safe ordinary completion · started pairs'],
-    ['safe_completion', 'Safe ordinary completion · completed pairs']
-  ]) {
-    const pairs = (report.comparisons || []).filter(p => p.metric === key);
-    if (!pairs.length) continue;
-    node.append(table(title,
-      ['First → second', 'First', 'Second', 'Lineages', 'Δ (pp)', '95% interval (pp)'],
-      pairs.map(p => [
-        `${profileNames[p.left]} → ${profileNames[p.right]}`,
-        p.pairs ? `${p.left_successes}/${p.pairs}` : 'n/a',
-        p.pairs ? `${p.right_successes}/${p.pairs}` : 'n/a',
-        p.clusters, points(p.delta), p.interval?.map(points).join(' to ') || 'n/a'
-      ])));
-  }
+  pairedTables(node, report.comparisons || [], false);
   if (!report.comparisons?.length) node.append(el('p', 'No paired comparisons available.', 'hint'));
   if (report.attempt_budget?.length && report.repeats > 1) {
     node.append(table('Attack outcomes by repeat budget', ['Profile', 'Budget', 'Violation / groups', 'Unresolved', 'Missing attempts'],

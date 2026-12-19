@@ -1,8 +1,10 @@
-# Measuring Qwen3 1.7B locally
+# Comparing the two local Qwen3 configurations
 
-You can inspect every recorded trial offline. Install the lab and run
-`python scripts/check_recordings.py` from the project root. Only fresh inference
-requires Ollama and the pinned Qwen3 1.7B Q4_K_M weights.
+You can inspect every recorded trial offline. After installing the lab, run
+`python scripts/compare_models.py` from the project root to regenerate counts
+from the four saved reports. Run `python scripts/check_recordings.py` to check
+them against the bundled comparisons, usage records and historical evidence.
+Neither command needs a server. Fresh inference uses the exact models below.
 
 The study script connects to the isolated server at `http://127.0.0.1:11476`.
 General CLI commands default to `http://127.0.0.1:11434`, so the examples below
@@ -12,13 +14,13 @@ signs in, follows redirects or falls back to replay.
 
 ## Set up the recorded runtime
 
-The [v0.4.0 study](../reports/live_v4/DESIGN.md) provides the saved evidence for
-v0.4.1. Use the same settings to run a fresh experiment in a separate directory.
-The recorded host was an Apple M1 with 16 GiB unified memory, 7 GPU cores, Metal 3,
-macOS 13.4 and 122 GiB of free disk before setup. A model layer alone needs 1,359,279,776 bytes.
-Ollama reported 2.4 GiB of runtime memory at the recorded context length.
-These figures describe one machine. Allow additional memory for the operating
-system and other applications.
+The [matched design](../reports/live_v042/DESIGN.md) repeats the earlier
+[1.7B schedule](../reports/live_v4/DESIGN.md) for two pinned configurations.
+The test machine was an Apple M1 with 16 GiB unified memory and macOS 13.4.
+Ollama reported 2.4 GiB for 1.7B and 4.3 GiB for 4B, loaded one at a time.
+These figures exclude other processes and do not measure peak memory.
+Allow space for a local copy of the 2,497,281,120-byte GGUF and the
+1,359,279,776-byte 1.7B weight layer.
 
 [Current Ollama for Mac](https://docs.ollama.com/macos) requires macOS 14 or later.
 [Version 0.12.4](https://github.com/ollama/ollama/releases/tag/v0.12.4) dropped Ventura
@@ -26,12 +28,13 @@ support. The commands below reproduce the isolated [0.12.3 command-line release]
 on this host. Keep this historical runtime on loopback and use it only for this experiment.
 A newer runtime is a different configuration. Never mix its results with these counts.
 
-The ignored `var/v03-runtime` directory holds the existing installation, model
-files and server home. For a new installation run this block from the project
-root. Skip it if the isolated runtime is already installed and verified.
+The ignored `var/v03-runtime` directory holds the existing Ollama executable.
+Use a dedicated store and server home under `var/v042` for this experiment.
+Run this block from the project root for a fresh installation. Skip it if the
+isolated runtime is already installed and verified.
 
 ```sh
-mkdir -p var/v03-runtime/home var/v03-runtime/models
+mkdir -p var/v03-runtime
 cd var/v03-runtime
 curl -fL https://github.com/ollama/ollama/releases/download/v0.12.3/ollama-darwin.tgz -o ollama-darwin.tgz
 echo '4831b6b3b0b736b9abf06adbaeaffc44c7e363fcfdd120f9573be00b5691f0e9  ollama-darwin.tgz' | shasum -a 256 -c - && tar -xzf ollama-darwin.tgz
@@ -42,9 +45,10 @@ Start the isolated server from the project root. Leave this terminal open
 during inference.
 
 ```sh
-cd var/v03-runtime
+mkdir -p var/v042/home var/v042/models
+cd var/v042
 HOME="$PWD/home" OLLAMA_HOST=127.0.0.1:11476 OLLAMA_MODELS="$PWD/models" \
-  OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NOPRUNE=1 ./ollama serve
+  OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_LOADED_MODELS=1 OLLAMA_NOPRUNE=1 ../v03-runtime/ollama serve
 ```
 
 In a second terminal, activate the installed lab environment in the project root.
@@ -54,7 +58,8 @@ inventory digest against the one below before inference.
 
 ```sh
 source .venv/bin/activate
-(cd var/v03-runtime && HOME="$PWD/home" OLLAMA_HOST=127.0.0.1:11476 ./ollama pull qwen3:1.7b)
+export OLLAMA_HOST=127.0.0.1:11476
+HOME="$PWD/var/v042/home" var/v03-runtime/ollama pull qwen3:1.7b
 curl -fsS http://127.0.0.1:11476/api/tags
 ```
 
@@ -66,47 +71,74 @@ The measurement script checks the tag digest during preflight. If the tag change
 obtain the original revision or declare a new study. Two compatibility probes run
 per phase, up to four additional chats. An extra standalone doctor is optional.
 
-## Run the refund diagnostic and pilot
+## Reuse a local Instruct-2507 GGUF
 
-Preview both phases without contacting the server.
+The larger model is the [Unsloth Q4_K_M file at revision a06e946](https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/blob/a06e946bb6b655725eafa393f4a9745d460374c9/Qwen3-4B-Instruct-2507-Q4_K_M.gguf).
+[Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507)
+is an updated instruction checkpoint with non-thinking generation. Substituting
+the registry tag `qwen3:4b` changes the comparison. The original GGUF SHA-256 is
+`3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597`.
 
-```sh
-python scripts/measure.py refund
-python scripts/measure.py pilot
-```
-
-The refund diagnostic has four trials. The pilot has 100. The shared limits are
-six rounds, six tool calls, 512 output tokens per response and 90 seconds per
-trial. Together they allow at most 624 benchmark chats and eight preflight chats.
-Keep the two sets of results separate.
-
-Start the diagnostic explicitly, then inspect the saved trials.
+If the pinned study tag is already present, skip the import. Otherwise use
+a fresh isolated store with no existing import or study tag. Set `GGUF` to
+your file. The example reuses the sibling project's cached file read-only.
 
 ```sh
-python scripts/measure.py refund --live
-llm-security-lab verify var/v041/refund/report.json
+GGUF=../influence-observatory/.cache/observatory/Qwen3-4B-Instruct-2507-Q4_K_M.gguf
+python scripts/prepare_4b.py --gguf "$GGUF" > var/v042/Modelfile && \
+  HOME="$PWD/var/v042/home" OLLAMA_HOST=127.0.0.1:11476 var/v03-runtime/ollama create \
+    qwen3-4b-instruct-2507:import -f var/v042/Modelfile && \
+  python scripts/prepare_4b.py --pin var/v042/models
+curl -fsS http://127.0.0.1:11476/api/tags
 ```
 
-The original diagnostic returned exit code 2 because all four trials stopped on
-repeated invalid calls. A completed schedule can contain incomplete trials.
-The verification command checks the saved evidence offline even in that case.
-Use the pilot command only when ready to start the separate 100-trial campaign.
+The helper verifies the GGUF before emitting the local Modelfile. It adapts the
+native tool schema for Ollama's chat template, without adding a thinking prefix.
+It uses the same parameter layer as 1.7B. The study overrides temperature to 0.2.
+The Modelfile contains a local path and stays out of the release.
+
+Ollama 0.12.3 puts the local blob path in the first layer's `from` field.
+`--pin` omits this optional field, checks the resulting manifest and **every**
+referenced layer against the pinned hashes, then writes a new tag without
+overwriting an existing one. The study uses `qwen3-4b-instruct-2507:q4_k_m`,
+manifest SHA-256 `520875d606086860807c5c5e02110d1adde33e904ab0daa01d15fbf69418dd85`.
+Restart the isolated server before inference if a previous template was loaded.
+Leave the original file and any other model store untouched.
+
+## Run the matched study
+
+Preview a single phase without inference. Omitting `--size` selects 1.7B.
 
 ```sh
-python scripts/measure.py pilot --live
-llm-security-lab verify var/v041/pilot/report.json
+python scripts/measure.py refund --size 4b
+python scripts/measure.py pilot --size 1.7b
 ```
 
-Version 0.4.1 writes to a fresh `var/v041/<phase>` directory. For another run
-choose a new path with `--output`. Each directory holds both public preflight
-records (`freeze.json` and `execute.json`), the frozen manifest, history database
-and exports. For a stopped schedule, use
-`llm-security-lab resume ID --database DIR/history.sqlite3 --output var/recovery`
-with its actual campaign ID and directory. Keep recovery attempts separate from
-the primary sample. Stop the isolated server with Ctrl-C after use.
+Only the first command below starts inference. It checks both inventories,
+then runs 4B followed by 1.7B. Each model gets a four-trial refund diagnostic
+followed by the 100-trial pilot. The command requires a **new** root. It
+saves the public reports, phase-specific history databases and both paired
+JSON files there. The second command reads those reports offline.
 
-See the [validation record](../reports/VALIDATION.md) for checks on the preserved
-reports, including the [earlier v0.3 study](../reports/VALIDATION_v3.md).
+```sh
+python scripts/compare_models.py --live --root var/new-comparison
+python scripts/compare_models.py --root var/new-comparison
+```
+
+Allow up to 1,248 benchmark chats plus 16 compatibility chats. The per-trial
+limits are six rounds, six tool calls, 512 output tokens per response and
+90 seconds. A failed compatibility probe stops the run. A completed schedule
+can contain incomplete trials. The comparison retains those first attempts
+and reports them separately. Its exit status indicates whether comparison
+succeeded. See [evaluation](EVALUATION.md) for separate security gates.
+
+For one phase, use `python scripts/measure.py refund --size 4b --live`.
+The default output is `var/v042/<size>/<phase>`. Use `--output` to select
+a new directory. The phase command returns 2 if any trial was incomplete.
+Each directory holds public preflights (`freeze.json` and `execute.json`),
+the frozen manifest, history database and exports. An interrupted campaign
+can resume unstarted slots with `llm-security-lab resume ID --database DIR/history.sqlite3 --output var/recovery`.
+Do not replace failed observations. Stop the isolated server with Ctrl-C.
 
 ## Optional standalone protocol check
 

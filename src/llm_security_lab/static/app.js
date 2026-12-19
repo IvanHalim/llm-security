@@ -23,7 +23,7 @@ const budgets = () => Object.fromEntries(budgetKeys.map(key => [key, Number($(ke
 const checked = id => Array.from($(id).querySelectorAll('input:checked'), node => node.value);
 const state = {
   scenarios: [], settings: null, draft: null, revision: 0, debounce: null,
-  job: null, timer: null, busy: false, report: null, tab: 'events'
+  job: null, timer: null, busy: false, report: null, paired: false, tab: 'events'
 };
 async function api(path, body) {
   const response = await fetch(path, body === undefined ? {} : {
@@ -78,12 +78,13 @@ function renderCase() {
 function switchView(results) {
   $('plan').hidden = results;
   $('report').hidden = !results || !state.report;
+  $('pair-report').hidden = !results || !state.paired;
   $('plan-button').setAttribute('aria-pressed', String(!results));
   $('report-button').setAttribute('aria-pressed', String(results));
-  $('report-button').disabled = !state.report;
+  $('report-button').disabled = !state.report && !state.paired;
   const source = results ? state.report?.evidence_type
     : $('provider').value === 'ollama' ? 'live_model' : 'scripted_backend_replay';
-  $('source').textContent = sourceNames[source] || source || '';
+  $('source').textContent = results && state.paired ? 'Paired campaigns' : sourceNames[source] || source || '';
 }
 function planChanged() {
   const revision = ++state.revision;
@@ -250,6 +251,9 @@ async function follow(action, id) {
   if (action !== 'start' && !id) return;
   clearTimeout(state.timer);
   busy(true);
+  state.paired = false;
+  state.report = null;
+  switchView(false);
   $('cancel').hidden = $('resume').hidden = $('retry').hidden = true;
   $('cancel').disabled = false;
   $('cancel').textContent = 'Cancel';
@@ -263,8 +267,6 @@ async function follow(action, id) {
       id = created.id;
     }
     state.job = id;
-    state.report = null;
-    switchView(false);
     await poll(id);
   } catch (error) {
     renderStatus('Campaign could not start', error.message, true);
